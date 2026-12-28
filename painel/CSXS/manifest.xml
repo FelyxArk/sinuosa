@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.felix.sinuosa" ExtensionBundleVersion="0.3.0" ExtensionBundleName="Sinuosa" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ExtensionList><Extension Id="com.felix.sinuosa.tela" Version="0.3.0"/></ExtensionList>
+  <ExecutionEnvironment>
+    <HostList><Host Name="PPRO" Version="[27.0,27.9]"/></HostList>
+    <LocaleList><Locale Code="All"/></LocaleList>
+    <RequiredRuntimeList><RequiredRuntime Name="CSXS" Version="7.0"/></RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList>
+    <Extension Id="com.felix.sinuosa.tela">
+      <DispatchInfo>
+        <Resources><MainPath>./index.html</MainPath><CEFCommandLine><Parameter>--enable-nodejs</Parameter><Parameter>--mixed-context</Parameter></CEFCommandLine></Resources>
+        <!-- Abre junto com o Premiere, escondida: o encaixe.ps1 mostra a janela quando ela ja esta no lugar. -->
+        <Lifecycle><AutoVisible>false</AutoVisible><StartOn><Event>com.adobe.csxs.events.ApplicationInitialized</Event><Event>com.adobe.csxs.events.ApplicationActivate</Event><Event>applicationActivate</Event></StartOn></Lifecycle>
+        <!-- O encaixe.ps1 acha a janela por este nome: se mudar aqui, mude la. -->
+        <UI><Type>Modeless</Type><Menu>Sinuosa</Menu><Geometry><Size><Height>395</Height><Width>590</Width></Size><MinSize><Height>120</Height><Width>200</Width></MinSize><MaxSize><Height>4000</Height><Width>6000</Width></MaxSize></Geometry></UI>
+      </DispatchInfo>
+    </Extension>
+  </DispatchInfoList>
+</ExtensionManifest>

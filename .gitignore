@@ -1,0 +1,6 @@
+# Só no PC de quem desenvolve
+trava.json
+.debug
+dist/
+testes/simulador*.html
+*.tmp

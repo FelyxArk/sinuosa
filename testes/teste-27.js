@@ -1,0 +1,29 @@
+// Roda na tela dentro do 27, so em "Sinuosa provas". PROPS = indices do seletor a testar. Nao usa mouse nem teclado do Windows.
+const E = ms => new Promise(r => setTimeout(r, ms)), ev = s => new Promise(r => window.__adobe_cep__.evalScript(s, r)), M = medidas, out = [], sel = document.getElementById('prop'), cv = () => document.getElementById('g'), st = () => document.getElementById('st').textContent;
+const onde = await ev("app.project.name+'|'+app.projects.numProjects+'|'+app.project.activeSequence.name+'|'+app.project.activeSequence.getSelection().length"); if (onde !== 'Movimento teste 27_1.prproj|1|Sinuosa provas|1') return 'PAROU ' + onde;
+const foto = async () => JSON.parse(await ev(`(function(){var s=app.project.activeSequence,c=s.getSelection()[0],o=[],i,j,k,n,p,l,t;for(i=0;i<c.components.numItems;i++)for(j=0;j<c.components[i].properties.numItems;j++){p=c.components[i].properties[j];if(!p.isTimeVarying())continue;k=p.getKeys();l=[];for(n=0;n<k.length;n++)l.push(k[n].ticks);for(n=0;n<=10;n++){t=new Time();t.seconds=c.inPoint.seconds+n*.4;l.push(String(p.getValueAtTime(t)));}o.push('"'+i+':'+c.components[i].matchName+':'+j+'":"'+l.join(' ')+'"');}return '{"onde":"'+s.name+' '+s.getSelection().length+'",'+o.join(',')+'}';})()`));
+const idx = async () => Number(await ev('qe.project.undoStackIndex()')), mv = (t, x, y) => cv().dispatchEvent(new MouseEvent(t, { clientX: x, clientY: y, bubbles: true, button: 0 }));
+// Uma previa pode falhar sem perder a edicao; a curva final pode precisar de mais de uma tentativa.
+const feitos = () => M.fim.length + M.erros.filter(e => !/^previa/.test(e)).length;
+const inicio = await idx(), antes = JSON.stringify(await foto()); let n0 = 0; const parado = async () => { for (let i = 0; i < 400 && feitos() === n0; i++) await E(40); await E(250); };
+const clica = async n => { const t = tela.locate(n); mv('mousedown', ...t); mv('mouseup', ...t); await E(60); };
+const arr = async (a, dx, dy) => { mv('mousedown', ...a); for (let i = 1; i <= 25; i++) { mv('mousemove', a[0] + dx * i / 25, a[1] + dy * i / 25); await E(30); } mv('mouseup', a[0] + dx, a[1] + dy); await parado(); };
+for (let i = 0; i < 60 && !(sel.options.length && M.ajuste !== undefined); i++) await E(150);
+const lista = [...sel.options].map(o => [o.value, o.parentNode.label + '/' + o.dataset.nome]);
+// VARIAS = true: junta as propriedades de PROPS e edita todas de uma vez, com um desfazer so.
+if (window.VARIAS) { const vs = PROPS.map(q => lista[q]).filter(Boolean); sel.value = vs[0][0]; sel.dispatchEvent(new Event('change')); await E(1200); for (const [v] of vs.slice(1)) { sel.dispatchEvent(new CustomEvent('junta', { detail: v })); await E(1200); }
+  out.push('abertas ' + sel.title.replace(/\n/g, ', ')); const quais = [sel.value, ...tela.get().outras.map(o => o.id)], passo = async (n, f) => { const a = await foto(), i0 = await idx(), e = M.erros.length; n0 = feitos(); const t = performance.now(); await f(); const b = await foto(), mudou = Object.keys(a).filter(k => a[k] !== b[k]); tela.undo(); await E(900); const c = await foto(); out.push(n + ': mudaram ' + mudou.length + ' de ' + quais.length + (mudou.every(k => quais.includes(k)) ? '' : ' MEXEU EM OUTRA ' + mudou) + ', dif ' + (M.confere || 0).toFixed(4) + '%, ' + M.fim[M.fim.length - 1] + ' ms, um desfazer ' + (JSON.stringify(c) === JSON.stringify(a) && await idx() === i0 ? 'igual' : 'RUIM') + (st() ? ', "' + st() + '"' : '') + (M.erros.length > e ? ' ERRO ' + M.erros.slice(e) : '')); };
+  for (const b of [2, 1, 8]) await passo('pronta ' + b, async () => { tela.selectAll(); await E(700); document.querySelectorAll('#pre .fab')[b].click(); await parado(); });
+  await passo('alca', async () => { tela.clear(); await clica(0); await arr(tela.locate(0, 'out'), 45, -25); }); }
+else for (const q of PROPS) { if (!lista[q]) { out.push(q + ' => NAO EXISTE NESTE CLIPE'); continue; } const [v, nm] = lista[q]; sel.value = v; sel.dispatchEvent(new Event('change')); await E(900); if (cv().style.visibility === 'hidden') { out.push(nm + ' => RECUSA "' + st() + '"'); continue; }
+  const r = [], passo = async (n, f) => { const a = await foto(), i0 = await idx(), e = M.erros.length, m0 = M.ms.length; n0 = feitos(); await f(); const b = await foto(), cf = M.confere, outros = Object.keys(a).filter(k => k !== v && a[k] !== b[k]), mudou = a[v] !== b[v]; let volta = ''; if (mudou) { tela.undo(); await E(500); const d = await foto(); volta = JSON.stringify(d) === JSON.stringify(a) ? '' : ' DESFAZER RUIM'; }
+    const ms = M.ms.slice(m0).sort((x, y) => x - y); r.push(n + (mudou ? '' : ' NAO MUDOU [' + st() + ']') + (outros.length ? ' OUTRAS ' + outros : '') + ' dif ' + (cf || 0).toFixed(3) + '% solta ' + M.fim[M.fim.length - 1] + 'ms' + (ms.length ? ' previas ' + ms.length + ' med ' + ms[ms.length >> 1] + ' max ' + ms[ms.length - 1] : '') + volta + (M.erros.length > e ? ' ERRO ' + M.erros.slice(e) : '')); };
+  tela.clear(); const u = tela.get().keys.length - 1;
+  await passo('alca', async () => { await clica(0); await arr(tela.locate(0, 'out'), 45, -25); }); if (cv().style.visibility === 'hidden') { out.push(nm + ' => ' + r + ' ficou "' + st() + '"'); continue; }
+  await passo('entrada', async () => { await clica(u); await arr(tela.locate(u, 'in'), -45, 20); });
+  await passo('tempo', async () => { await arr(tela.locate(u), -30, 0); });
+  await passo('pronta', async () => { tela.selectAll(); document.querySelectorAll('#pre .fab')[2].click(); await parado(); });
+  out.push(nm + ' => ' + r.join(' | ')); }
+// Nada do teste pode ficar no projeto, nem se um passo falhou.
+if (await idx() > inicio) await ev(`SINUOSA.ate(${inicio})`); out.push('projeto ' + (await idx() === inicio && JSON.stringify(await foto()) === antes ? 'igual ao inicio' : 'DIFERENTE DO INICIO'));
+return out.join('\n') + '\nimp ' + M.imp.slice(-8) + ' malha ' + M.malha + ' dobras ' + M.dobras + ' vazias ' + (M.vazias || 0) + ' indice ' + await idx();
