@@ -5,7 +5,7 @@ $log=Join-Path $Pasta 'encaixe.log'
 $mx=New-Object Threading.Mutex($false,'SinuosaEncaixe'); try{ if(-not $mx.WaitOne(20000)){exit} }catch [Threading.AbandonedMutexException]{}
 Add-Type -ReferencedAssemblies System.Drawing,System.Windows.Forms @'
 using System; using System.Text; using System.Drawing; using System.Drawing.Imaging; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Diagnostics; using System.Threading; using System.Drawing.Drawing2D; using F=System.Windows.Forms;
-public class Bt : F.Form { public bool on=true,hot; public Bt(){FormBorderStyle=F.FormBorderStyle.None;ShowInTaskbar=false;StartPosition=F.FormStartPosition.Manual;AutoScaleMode=F.AutoScaleMode.None;DoubleBuffered=true;Text="Sinuosa botao";MinimumSize=new Size(1,1);new F.ToolTip().SetToolTip(this,"Sinuosa");}
+public class Bt : F.Form { public bool on,hot; public Bt(){FormBorderStyle=F.FormBorderStyle.None;ShowInTaskbar=false;StartPosition=F.FormStartPosition.Manual;AutoScaleMode=F.AutoScaleMode.None;DoubleBuffered=true;Text="Sinuosa botao";MinimumSize=new Size(1,1);new F.ToolTip().SetToolTip(this,"Sinuosa");}
 protected override bool ShowWithoutActivation{get{return true;}} protected override F.CreateParams CreateParams{get{var c=base.CreateParams;c.ExStyle|=0x08000000|0x80|0x8;return c;}}
 protected override void WndProc(ref F.Message m){if(m.Msg==0x21){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
 protected override void OnMouseDown(F.MouseEventArgs e){if(e.Button==F.MouseButtons.Left){on=!on;Invalidate();}} protected override void OnMouseEnter(EventArgs e){hot=true;Invalidate();} protected override void OnMouseLeave(EventArgs e){hot=false;Invalidate();}
@@ -24,6 +24,24 @@ public static Bitmap Desenha(Point a,Point b,bool vale,float e,string nome,int f
  using(var s=new Pen(Color.FromArgb(150,0,0,0),4*e)){g.DrawLine(s,p,r);g.DrawEllipse(s,r.X-k,r.Y-k,2*k,2*k);} using(var l=new Pen(cor,1.8f*e)){g.DrawLine(l,p,r);using(var f=new SolidBrush(vale?cor:Color.FromArgb(200,29,29,29)))g.FillEllipse(f,r.X-k,r.Y-k,2*k,2*k);g.DrawEllipse(l,r.X-k,r.Y-k,2*k,2*k);}
  if(nome!=""){g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;cx.Offset(-x0,-y0);using(var f=new SolidBrush(Color.FromArgb(29,29,29)))g.FillRectangle(f,cx);using(var l=new Pen(cor))g.DrawRectangle(l,cx.X,cx.Y,cx.Width-1,cx.Height-1);using(var f=new SolidBrush(vale?Color.FromArgb(235,235,235):Color.FromArgb(170,170,170)))using(var sf=new StringFormat(StringFormatFlags.NoWrap){LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter})g.DrawString(nome,fo,f,new RectangleF(cx.X+6*e,cx.Y,cx.Width-8*e,cx.Height),sf);}} return q;}}
 public void Poe(Point a,Point b,bool vale,float e,string nome,int fimX){Point c;using(var q=Desenha(a,b,vale,e,nome,fimX,out c)){IntPtr t=GetDC(IntPtr.Zero),d=CreateCompatibleDC(t),o=q.GetHbitmap(Color.FromArgb(0)),v=SelectObject(d,o);var s=q.Size;var z=Point.Empty;var w=new B{a=255,m=1};try{UpdateLayeredWindow(Handle,t,ref c,ref s,d,ref z,0,ref w,2);}finally{SelectObject(d,v);DeleteObject(o);DeleteDC(d);ReleaseDC(IntPtr.Zero,t);}}SetWindowPos(Handle,(IntPtr)(-1),0,0,0,0,0x53);} }
+// Quando a Sinuosa abre e fecha (Felix 31/12). A tecla so abre ou fecha com o Effect Controls a vista e ja em foco: vinda de outro painel,
+// ela so leva ate ele. Com o foco em outro painel do Premiere, a Sinuosa fecha sozinha.
+public class Regra { public bool on,perdoa; bool foco,alta=true; long trouxe,pede,fora,abriu; const int Espera=200;
+void Abre(long t){on=true;abriu=t;perdoa=true;pede=0;fora=0;}
+// Aberta pelo botao ou no meio de um gesto nosso que leva o foco para a timeline: outro painel em foco nao fecha, ate a pessoa clicar fora.
+public void Botao(bool v,long t){if(v)Abre(t);else on=false;} public void Gesto(long t){perdoa=true;abriu=t;} public void Tecla(){alta=true;}
+// k: estado da tecla. onde: 1 Effect Controls ou Sinuosa, 0 outro painel, -1 nao da para saber (menu, aviso, outro programa): fica como esta.
+// vale: a tecla e para o Premiere. visto: o Effect Controls esta aparecendo. fora: a pessoa acabou de clicar fora dos dois.
+// Devolve 0 nada, 1 abriu, 2 fechou, 3 fechou sozinha, 4 a tecla so leva ao painel.
+public int Passo(long t,int k,bool vale,int onde,bool visto,bool clicou){
+ // O foco que vale e o da volta anterior, de antes da tecla: o Premiere tambem reage a ela e ja pode ter trocado de painel.
+ bool toque=!alta&&(k&0x8001)!=0&&vale,aqui=foco&&visto; alta=(k&0x8000)!=0; if(onde>=0)foco=onde==1; int r=0;
+ if(toque){ if(aqui){if(on){on=false;r=2;}else{Abre(t);r=1;}pede=trouxe=0;} else{ if(on&&!perdoa)on=false; if(!on&&t<trouxe)pede=t+1000; trouxe=t+1000; r=4; } }
+ // Segundo toque antes de o Premiere terminar de trazer o painel: abre assim que ele chegar.
+ else if(pede>0){if(foco&&visto){Abre(t);r=1;}else if(t>pede)pede=0;}
+ if(clicou||onde==1&&t-abriu>400)perdoa=false;
+ if(!on||visto&&(onde!=0||perdoa))fora=0; else if(fora==0)fora=t+1; else if(t-fora>=Espera){on=false;fora=0;r=3;}
+ return r; } }
 public static class S {
 [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr h); [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr m); [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr m,int p); [DllImport("user32.dll")] static extern uint GetMenuItemID(IntPtr m,int p); [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr m,uint i,StringBuilder s,int n,uint f);
 // O numero do menu muda a cada abertura do Premiere: sempre procurar pelo nome.
@@ -61,8 +79,6 @@ static bool Menu(){uint p;var g=new G();g.cb=Marshal.SizeOf(typeof(G));return Ge
 static long marcou; static bool Olha(){long t=Environment.TickCount;if(!Aberto()&&Math.Abs(t-marcou)>1000){marcou=t;Marcas();}return Aberto();}
 public static void Janela(){uint p;GetWindowThreadProcessId(win,out p);main=IntPtr.Zero;Find(p);}
 public static string Titulo(){return T(main).TrimEnd(' ','*');}
-public static bool ligado=true; public static string estado="";
-public static void Lembra(bool v){ligado=v;try{System.IO.File.WriteAllText(estado,v?"1":"0");}catch(Exception){}}
 // Trazer o Effect Controls para a frente muda o foco dentro do Premiere: sem dialogo nem menu aberto, e com a pessoa parada se ela estiver nele.
 public static bool Pronto(){return main!=IntPtr.Zero&&IsWindowEnabled(main)&&!IsIconic(main)&&Teste()&&!Menu()&&(!Mine()||(GetAsyncKeyState(1)&0x8000)==0&&Parado()>400)&&Olha();}
 public static void Panel(uint lim){ uint id=Item(GetMenu(main),"Effect Controls"); if(id==0){ec=IntPtr.Zero;return;} IntPtr z; if(SendMessageTimeout(main,0x111,(IntPtr)(int)id,IntPtr.Zero,0,lim,out z)==IntPtr.Zero){ec=IntPtr.Zero;return;} Thread.Sleep(250); uint p;uint t=GetWindowThreadProcessId(main,out p);var g=new G();g.cb=Marshal.SizeOf(typeof(G));GetGUIThreadInfo(t,ref g); ec=T(g.f)=="DroverLord - TabPanel Window"?g.f:IntPtr.Zero; }
@@ -89,30 +105,37 @@ public static void Strip(){ int s=GetWindowLong(win,-16); SetWindowLong(win,-16,
 // Depois de um clique no Effect Controls, le uma vez o que ficou selecionado e avisa a tela por selecao.json.
 public static Func<Bitmap,int,double,string> Ler; public static string selecao=""; static int lidas=0; static long lidoMs=0;
 static void Selecao(int div){ try{ R r;GetWindowRect(ec,out r);int w=r.Rr-r.L,h=r.B-r.T; if(w<200||h<80)return; var t=Stopwatch.StartNew(); using(var b=new Bitmap(w,h)){ using(var g=Graphics.FromImage(b)){var dc=g.GetHdc();PrintWindow(ec,dc,2);g.ReleaseHdc(dc);} string s=Ler(b,div,GetDpiForWindow(ec)/96.0); System.IO.File.WriteAllText(selecao,"{\"id\":"+DateTime.UtcNow.Ticks/10000+",\"l\":"+s+"}"); } lidas++;lidoMs+=t.ElapsedMilliseconds; }catch(Exception e){log.Add("leitura: "+(e.InnerException??e).Message);} }
-// Atalho: o mesmo do Effect Controls no Premiere (lido do menu Window). Com o painel ja em foco, a tecla liga ou desliga a Sinuosa;
-// de outro painel, ela leva ao Effect Controls e abre a Sinuosa, sem nunca fechar.
+// Atalho: o mesmo do Effect Controls no Premiere (lido do menu Window). A regra esta na classe Regra.
 [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern short VkKeyScan(char c);
-public static int vk,mods; static string lida=null; static bool alta=true,foco;
+public static int vk,mods; static string lida=null; static Regra regra=new Regra();
 public static void Tecla(string t){vk=mods=0;var a=t.Split('+');for(int i=0;i<a.Length;i++){string k=a[i].Trim().ToLowerInvariant();int n;if(i<a.Length-1){if(k=="ctrl")mods|=1;else if(k=="shift")mods|=2;else if(k=="alt")mods|=4;else{mods=0;return;}}
  else if(k.Length==1){short v=VkKeyScan(k[0]);vk=v==-1||(v>>8)!=0?0:v&0xFF;}else if(k[0]=='f'&&int.TryParse(k.Substring(1),out n)&&n>0&&n<25)vk=0x6F+n;else if(k.Length>1)vk=Array.IndexOf(new[]{"page up","page down","end","home"},k)+0x21;if(vk==0x20)vk=0;}}
-static void LeTecla(){acel="";Item(GetMenu(main),"Effect Controls");if(acel!=lida){lida=acel;Tecla(acel==""?" ":acel);if(acel.Trim()=="")vk=0;alta=true;log.Add("atalho "+(vk==0?"nenhum":acel));}}
+// Menu ilegivel por um instante (Premiere ocupado): continua valendo a tecla de antes.
+static void LeTecla(){acel="";if(Item(GetMenu(main),"Effect Controls")==0)return;if(acel!=lida){lida=acel;Tecla(acel==""?" ":acel);if(acel.Trim()=="")vk=0;regra.Tecla();log.Add("atalho "+(vk==0?"nenhum":acel));}}
 // Avisa a tela quando o botao do mouse desce e sobe no Premiere: e assim que ela sabe que um arrasto de valor acabou.
 static bool preso=false; static void Mouse(){try{System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(pede),"mouse.txt"),preso?"1":"0");}catch(Exception){}}
 static bool Tem(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
-static bool EmFoco(){var w=GetForegroundWindow();if(w==win||Acima(w,1)==win)return true;if(!Mine())return false;uint p;var g=new G();g.cb=Marshal.SizeOf(typeof(G));return GetGUIThreadInfo(GetWindowThreadProcessId(main,out p),ref g)&&g.f==ec;}
-// O foco que vale e o da volta anterior, de antes da tecla: o Premiere tambem reage a ela e ja pode ter trocado de painel.
-// 0 nada, 1 liga ou desliga, 2 so abre.
-public static int Decide(int k,bool agora,bool mod){int r=!alta&&(k&0x8001)!=0&&mod?foco?1:2:0;alta=(k&0x8000)!=0;foco=agora;return r;}
-// Letra ou numero pode ser alguem digitando um texto: de fora do painel, so vale se o Premiere levou mesmo o foco para ele.
-static long espera; public static string registro="";
-static void Atalho(Bt bt,long t){bool f=EmFoco();int d=Decide(vk==0?0:GetAsyncKeyState(vk),f,Tem(0x11)==((mods&1)!=0)&&Tem(0x10)==((mods&2)!=0)&&Tem(0x12)==((mods&4)!=0));if(d!=0&&!f&&!Mine())d=0;
- if(d==2&&vk>=0x30&&vk<0x70){espera=t+500;d=0;} if(espera>0){if(f)d=2;if(f||t>espera)espera=0;}
- if(d==0)return; bool v=d==1?!bt.on:true; try{System.IO.File.AppendAllText(registro,DateTime.Now.ToString("HH:mm:ss")+" "+acel+(d==1?" em foco: ":" de outro painel: ")+(bt.on?"aberta":"fechada")+" -> "+(v?"aberta":"fechada")+"\r\n",Encoding.Unicode);}catch(Exception){} if(v!=bt.on){bt.on=v;bt.Invalidate();}}
-public static void Follow(){ if(vinculo!=""){preso=false;Mouse();} bool baixo=false,nosso=false,pronta=false; long ler=0; var bt=new Bt(); bt.on=ligado; var hb=bt.Handle; bool bs=false; var sw=Stopwatch.StartNew(); R last=new R(); int div=-1; bool shown=false; long next=0; bool area=true; long tick=0; double lineMs=0; int lines=0; double cpu0=Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds; int moves=0,scans=0; long scanMs=0;
- alta=true; long tc=0; while(IsWindow(ec)&&IsWindow(win)){ F.Application.DoEvents(); if(sw.ElapsedMilliseconds>=tc){tc=sw.ElapsedMilliseconds+5000;LeTecla();} Atalho(bt,sw.ElapsedMilliseconds); if(vinculo!=""&&System.IO.File.Exists(pede)){Linha();baixo=false;nosso=false;} if(bt.on!=ligado){Lembra(bt.on);if(ligado)ler=sw.ElapsedMilliseconds+200;} bool dn=(GetAsyncKeyState(1)&0x8000)!=0; if(vinculo!=""&&dn!=preso&&(!dn||Mine())){preso=dn;Mouse();} if(dn&&!baixo){Point m;GetCursorPos(out m);nosso=shown&&WindowFromPoint(m)==ec;} if(baixo&&!dn&&nosso){ler=sw.ElapsedMilliseconds+130;nosso=false;} baixo=dn; if(ler>0&&sw.ElapsedMilliseconds>=ler&&!dn){ler=0;if(Teste())Selecao(div);} if(!pronta&&!dn&&sw.ElapsedMilliseconds>2500){pronta=true;try{Ler(null,0,1);}catch(Exception e){log.Add("leitura: "+(e.InnerException??e).Message);}} bool vis=IsWindowVisible(ec)&&!IsIconic(main)&&Teste(); R r;GetWindowRect(ec,out r); bool ch=r.L!=last.L||r.T!=last.T||r.Rr!=last.Rr||r.B!=last.B;
+// De que painel e esta janela: 1 o Effect Controls (ou um campo dele), 0 outro painel, -1 nenhum.
+public static int Painel(IntPtr f){for(int i=0;f!=IntPtr.Zero&&f!=main&&i<24;i++,f=Acima(f,1)){if(f==ec)return 1;if(T(f)=="DroverLord - TabPanel Window")return 0;}return -1;}
+static int Onde(){var w=GetForegroundWindow();if(w!=IntPtr.Zero&&(w==win||Acima(w,1)==win))return 1;if(w==IntPtr.Zero||!Mine())return -1;if(w!=main&&C(w).StartsWith("PLUGPLUG_UI"))return 0;return Painel(FocoDe());}
+// Letra ou numero pode ser alguem digitando um valor no painel: so vale com o foco no proprio painel ou na Sinuosa.
+public static string registro=""; static bool apertado,focar;
+static void Escreve(string s){try{System.IO.File.AppendAllText(registro,DateTime.Now.ToString("HH:mm:ss")+" "+s+"\r\n",Encoding.Unicode);}catch(Exception){}}
+// Leva o foco ao Effect Controls, como o item do menu Window.
+static void Foca(){IntPtr z;uint id=Item(GetMenu(main),"Effect Controls");if(id!=0&&IsWindowEnabled(main)&&!Menu())SendMessageTimeout(main,0x111,(IntPtr)(int)id,IntPtr.Zero,2,600,out z);}
+static void Atalho(Bt bt,long t){ bool dn=Tem(1),novo=dn&&!apertado; apertado=dn; int onde=Onde();
+ if(bt.on!=regra.on){regra.Botao(bt.on,t);focar=bt.on&&onde!=1;Escreve("botao: "+(bt.on?"abre":"fecha"));} if(focar&&!dn){focar=false;Foca();}
+ bool clicou=false; if(novo){Point m;GetCursorPos(out m);var h=WindowFromPoint(m);clicou=h!=ec&&h!=bt.Handle&&h!=win&&Acima(h,2)!=win;}
+ bool vale=Mine()&&IsWindowEnabled(main)&&!Menu()&&Tem(0x11)==((mods&1)!=0)&&Tem(0x10)==((mods&2)!=0)&&Tem(0x12)==((mods&4)!=0);
+ if(vale&&vk>=0x30&&vk<0x70&&onde==1&&GetForegroundWindow()==main&&FocoDe()!=ec)vale=false;
+ int r=regra.Passo(t,vk==0?0:GetAsyncKeyState(vk),vale,onde,IsWindowVisible(ec),clicou);
+ if(r!=0)Escreve(r==1?lida+": abre":r==2?lida+": fecha":r==3?"fecha sozinha: "+(onde==0?"outro painel em foco":"Effect Controls escondido"):lida+": so leva ao Effect Controls"+(regra.on?" (ja aberta)":""));
+ if(bt.on!=regra.on){bt.on=regra.on;bt.Invalidate();} }
+public static void Follow(){ regra=new Regra(); lida=null; focar=false; bool ligado=false; if(vinculo!=""){preso=false;Mouse();} bool baixo=false,nosso=false,pronta=false; long ler=0; var bt=new Bt(); bt.on=false; var hb=bt.Handle; bool bs=false; var sw=Stopwatch.StartNew(); R last=new R(); int div=-1; bool shown=false; long next=0; bool area=true; long tick=0; double lineMs=0; int lines=0; double cpu0=Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds; int moves=0,scans=0; long scanMs=0;
+ long tc=0; while(IsWindow(ec)&&IsWindow(win)){ F.Application.DoEvents(); if(sw.ElapsedMilliseconds>=tc){tc=sw.ElapsedMilliseconds+5000;LeTecla();} Atalho(bt,sw.ElapsedMilliseconds); if(vinculo!=""&&System.IO.File.Exists(pede)){Linha();baixo=false;nosso=false;apertado=Tem(1);regra.Gesto(sw.ElapsedMilliseconds);} if(bt.on!=ligado){ligado=bt.on;if(ligado){ler=sw.ElapsedMilliseconds+200;next=Math.Max(1,sw.ElapsedMilliseconds);}} bool dn=(GetAsyncKeyState(1)&0x8000)!=0; if(vinculo!=""&&dn!=preso&&(!dn||Mine())){preso=dn;Mouse();} if(dn&&!baixo){Point m;GetCursorPos(out m);nosso=shown&&WindowFromPoint(m)==ec;} if(baixo&&!dn&&nosso){ler=sw.ElapsedMilliseconds+130;nosso=false;} baixo=dn; if(ler>0&&sw.ElapsedMilliseconds>=ler&&!dn){ler=0;if(Teste())Selecao(div);} if(!pronta&&!dn&&sw.ElapsedMilliseconds>2500){pronta=true;try{Ler(null,0,1);}catch(Exception e){log.Add("leitura: "+(e.InnerException??e).Message);}} bool vis=IsWindowVisible(ec)&&!IsIconic(main)&&Teste(); R r;GetWindowRect(ec,out r); bool ch=r.L!=last.L||r.T!=last.T||r.Rr!=last.Rr||r.B!=last.B;
   bool bv=vis&&Mine()&&r.Rr-r.L>360; if(bv!=bs||(bv&&ch)){SetWindowPos(hb,(IntPtr)(-1),r.Rr-138,r.B-31,22,22,(uint)(0x10|(bv?0x40:0x80)));bs=bv;}
   if((vis&&area&&bt.on)!=shown){vis=vis&&area&&bt.on;if(vis)Conteudo();SetWindowPos(win,IntPtr.Zero,0,0,0,0,(uint)(0x17|(vis?0x40:0x80)));shown=vis;vis=IsWindowVisible(ec)&&!IsIconic(main)&&Teste();}
-  if(!ch&&vis&&sw.ElapsedMilliseconds>=tick&&GetForegroundWindow()!=IntPtr.Zero&&Mine()){ tick=sw.ElapsedMilliseconds+250; var q=Stopwatch.StartNew(); bool okl=!shown||area&&Line(r.L+div,r.T,r.B-r.T); lineMs+=q.ElapsedTicks*1000.0/Stopwatch.Frequency; lines++; if(!okl)next=sw.ElapsedMilliseconds; }
+  if(!ch&&vis&&sw.ElapsedMilliseconds>=tick&&GetForegroundWindow()!=IntPtr.Zero&&Mine()){ tick=sw.ElapsedMilliseconds+250; var q=Stopwatch.StartNew(); bool okl=!bt.on||area&&Line(r.L+div,r.T,r.B-r.T); lineMs+=q.ElapsedTicks*1000.0/Stopwatch.Frequency; lines++; if(!okl)next=sw.ElapsedMilliseconds; }
   if(vis&&(ch||(next>0&&sw.ElapsedMilliseconds>=next))){ int w=r.Rr-r.L,h=r.B-r.T; if(w>200&&h>120){ var t=Stopwatch.StartNew(); int nd=Divider(w,h,null); scanMs+=t.ElapsedMilliseconds; scans++; area=nd>0; last=r; next=0; bool first=ch;
     if((nd!=div||ch)&&nd>0){div=nd;last=r;SetWindowPos(win,IntPtr.Zero,r.L+div+1,r.T+9,w-div-5,h-9-40,0x434);moves++;log.Add(sw.ElapsedMilliseconds+" ms: area "+(r.L+div)+","+(r.T+22)+" "+(w-div-4)+"x"+(h-62)+" divisoria "+div);} } }
   Thread.Sleep(15); } bt.Close();
@@ -145,8 +168,7 @@ static void Linha(){ string t;try{t=System.IO.File.ReadAllText(pede);System.IO.F
 public static string Info(){R r;GetWindowRect(ec,out r);return "ec "+ec+" "+r.L+","+r.T+" "+(r.Rr-r.L)+"x"+(r.B-r.T)+" janela "+win;}
 public static R Rect(){R r;GetWindowRect(ec,out r);return r;} }
 '@
-[S]::projeto=$Projeto; [S]::vinculo=$Vinculo; [S]::pede=Join-Path $Pasta 'linha.txt'; [S]::solta=Join-Path $Pasta 'linha.json'; Remove-Item ([S]::pede),([S]::pede+'.ok'),([S]::solta) -ErrorAction SilentlyContinue; [void][S]::SetProcessDPIAware(); [S]::estado=Join-Path $Pasta 'ligado.txt'
-if((Get-Content $([S]::estado) -ErrorAction SilentlyContinue) -eq '0'){ [S]::ligado=$false }
+[S]::projeto=$Projeto; [S]::vinculo=$Vinculo; [S]::pede=Join-Path $Pasta 'linha.txt'; [S]::solta=Join-Path $Pasta 'linha.json'; Remove-Item ([S]::pede),([S]::pede+'.ok'),([S]::solta) -ErrorAction SilentlyContinue; [void][S]::SetProcessDPIAware()
 # O leitor de texto so carrega depois de encaixar, para nao atrasar a abertura.
 [S]::selecao=Join-Path $Pasta 'selecao.json'; $leitura=Join-Path $PSScriptRoot 'leitura.ps1'
 [S]::Ler=[Func[Drawing.Bitmap,int,double,string]]{ param($b,$d,$s) if(-not $script:lido){ . $leitura; $script:lido=$true }; if($b){ Read-Selecao $b $d $s }else{''} }

@@ -8,7 +8,7 @@ Editor de curvas dentro do Premiere Pro 2027, encaixado na área de keyframes do
 
 ![Gráfico da Sinuosa com os keyframes selecionados e as alças à mostra](docs/tela.jpg)
 
-**Versão 0.3.0, a primeira pública.** Comece em cópias dos seus projetos.
+**Versão 0.3.1.** Comece em cópias dos seus projetos.
 
 ## Antes de instalar
 
@@ -42,7 +42,8 @@ Download `Sinuosa-<version>.zip` from [Releases](https://github.com/FelyxArk/sin
 - **Parent link:** um clipe acompanha a posição, a escala e a rotação de outro. Arraste a linha até o clipe pai na timeline ou escolha pelo nome. [Como funciona](docs/PARENT-LINK.md).
 - Agulha ligada à linha do tempo, nos dois sentidos.
 - O botão de desfazer da janela volta o gesto inteiro de uma vez.
-- Botão no rodapé do Effect Controls para mostrar ou esconder. O atalho do Effect Controls no Premiere faz o mesmo quando esse painel já está em foco; de outro painel, ele leva você até lá e abre a Sinuosa.
+- Abre quando você pede: com o Effect Controls em foco, o atalho dele no Premiere abre e fecha a Sinuosa. De outro painel, o atalho só leva até o Effect Controls. O botão no rodapé do painel faz o mesmo.
+- Fecha sozinha quando você passa para outro painel do Premiere.
 
 Funciona nas propriedades de vídeo com número (Opacity, Scale, Rotation, controles do Lumetri e de outros efeitos) e em Position e Anchor Point.
 
@@ -61,6 +62,7 @@ Funciona nas propriedades de vídeo com número (Opacity, Scale, Rotation, contr
 | `painel/` | Extensão CEP com o gráfico. Lê os keyframes e desfaz pelo ExtendScript. |
 | `painel/encaixe.ps1` | Mantém a janela sobre a coluna de keyframes, desenha o botão e a linha do Parent link. |
 | `painel/leitura.ps1`, `painel/segue.js` | Leem o que está selecionado no Effect Controls e acham a propriedade. |
+| `painel/registro.cjs` | O registro de erros. |
 | `painel/minhas.js` | As suas curvas, em `%APPDATA%\Sinuosa\curvas.json`. |
 | `painel/pai.js`, `painel/vinculo.js` | Parent link: leitura, recálculo e a conta. |
 | `painel/biblioteca.cjs` | Escreve um projeto pequeno com keyframes que já têm as curvas pedidas. |
@@ -68,7 +70,7 @@ Funciona nas propriedades de vídeo com número (Opacity, Scale, Rotation, contr
 
 A API do Premiere não deixa escrever as alças de um keyframe, mas um keyframe lido de outra sequência leva as alças junto. Por isso o projeto pequeno. A importação é desfeita na hora: se ficasse no histórico, o Premiere passaria a travar por segundos.
 
-Painel e motor conversam por arquivos em `%APPDATA%\Sinuosa`. Nada sai do computador. A fonte da interface é lida da pasta do próprio Premiere e não faz parte deste projeto.
+Painel e motor conversam por arquivos em `%APPDATA%\Sinuosa`. Nada sai do computador sozinho. Quando algo falha, a Sinuosa anota o erro em `%APPDATA%\Sinuosa\erros.jsonl` (as últimas 300 linhas, sem nomes de projetos, clipes ou pastas), e você decide se quer enviar. A fonte da interface é lida da pasta do próprio Premiere e não faz parte deste projeto.
 
 ## Desenvolver
 

@@ -1,0 +1,12 @@
+// node testes/teste-registro.cjs : os erros vao para erros.jsonl com codigo, sem pastas, sem repetir e com limite.
+const fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert'), D = fs.mkdtempSync(path.join(os.tmpdir(), 'sinuosa-reg-')), F = path.join(D, 'erros.jsonl');
+try {
+  const nova = () => require('../painel/registro.cjs')(D, path.join(__dirname, '../painel'), '27.0'), le = () => fs.readFileSync(F, 'utf8').trim().split('\n').map(l => JSON.parse(l)), R = nova(), e = R.lista('curvas');
+  e.push('motor sem resposta'); e.push('motor sem resposta'); assert(Array.isArray(e) && e.length === 2 && e.slice(1).length === 1); let l = le(); assert(l.length === 1, 'repetido so uma vez');
+  assert(l[0].code === 'SINUOSA_ENGINE_SILENT' && l[0].tool === 'Sinuosa' && /^S-[0-9A-F]{8}$/.test(l[0].id) && /Sinuosa \d+\.\d+\.\d+ · Premiere 27\.0/.test(l[0].detail) && !isNaN(Date.parse(l[0].at)));
+  e.push('curva diferente 1.20'); assert(le().length === 1 && e.length === 3, 'a curva regravada nao entra'); R.anota('curva diferente 1.20'); assert(le()[1].code === 'SINUOSA_CURVE_MISMATCH');
+  const p = R.lista('parent', 'SINUOSA_PARENT_FAILED'); p.push('Este clipe já acompanha o que você quer ligar'); assert(le().length === 2, 'aviso de uso nao e erro'); p.push('O pai tem a velocidade alterada'); assert(le()[2].code === 'SINUOSA_PARENT_UNSUPPORTED' && le()[2].where === 'parent'); p.push('algo novo'); assert(le()[3].code === 'SINUOSA_PARENT_FAILED');
+  const casa = os.homedir(); e.push("previa: biblioteca"); assert(le().length === 4, "a previa nao entra"); e.push("segue: ENOENT: no such file, open '" + path.join(casa, 'Projetos do Cliente', 'a.json') + "'"); l = le().pop(); assert(l.where === 'seguir a seleção' && /a\.json/.test(l.detail)); assert(!fs.readFileSync(F, 'utf8').includes('Cliente') && !fs.readFileSync(F, 'utf8').includes(path.basename(casa)), 'sem pastas');
+  e.push("não li o projeto 'D:/Trabalhos/Casamento da Ana.prproj'"); e.push('falhou em D:\\Trabalhos\\Casamento da Ana.prproj hoje'); assert(!/Ana|Casamento|Trabalhos/.test(fs.readFileSync(F, 'utf8')) && /projeto\.prproj/.test(le().pop().detail), 'sem nome de projeto');
+  for (let i = 0; i < 320; i++) nova().anota('falha ' + 'x'.repeat(i % 50) + 'y'); assert(le().length === 300, 'limite'); fs.rmSync(D, { recursive: true, force: true }); assert(nova().anota('x') === null, 'sem pasta nao quebra'); console.log('registro ok');
+} finally { fs.rmSync(D, { recursive: true, force: true }); }

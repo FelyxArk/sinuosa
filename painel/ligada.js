@@ -8,6 +8,9 @@
   fs.mkdirSync(P, { recursive: true }); fs.writeFileSync(P + 'trava.json', JSON.stringify({ projeto: trava, vinculo }));
   const ev = s => new Promise(r => cep.evalScript(s, r)), $ = id => document.getElementById(id), espera = ms => new Promise(r => setTimeout(r, ms)), TK = 254016000000;
   const M = window.medidas = { trocas: 0, ms: [], imp: [], fim: [], erros: [] };
+  // Erros da tela tambem ficam no registro que o Frey Hub sabe ler. Sem ele, a Sinuosa funciona igual.
+  let reg = { anota() {}, lista: () => [] }; try { let v = ''; try { v = JSON.parse(cep.getHostEnvironment()).appVersion; } catch (e) {} reg = require(AQUI + 'registro.cjs')(P, AQUI, v); M.erros = reg.lista('curvas'); } catch (e) {}
+  window.addEventListener('error', e => reg.anota(e.message + ' @ ' + e.filename + ':' + e.lineno, 'painel', 'SINUOSA_PANEL_ERROR')); window.addEventListener('unhandledrejection', e => reg.anota(e.reason && (e.reason.stack || e.reason.message) || e.reason, 'painel', 'SINUOSA_PANEL_ERROR'));
   let nid = 0, fila = Promise.resolve();
   const pede = (cmd, a, lim = 15000) => (fila = fila.catch(() => {}).then(async () => {
     const id = Date.now() + '-' + ++nid, t0 = Date.now(); fs.writeFileSync(P + 'pede.json', JSON.stringify({ id, cmd, a, ate: t0 + lim }));
@@ -117,7 +120,7 @@
     preso() { try { return fs.readFileSync(P + 'mouse.txt', 'utf8')[0] === '1'; } catch (e) { return false; } },
     pede(x, y) { const id = String(Date.now()), k = window.devicePixelRatio || 1; try { fs.writeFileSync(P + 'linha.txt.tmp', id + ' ' + Math.round(x * k) + ' ' + Math.round(y * k)); fs.renameSync(P + 'linha.txt.tmp', P + 'linha.txt'); } catch (e) {} return id; },
     resposta(id) { try { const r = JSON.parse(fs.readFileSync(P + 'linha.json', 'utf8')); return String(r.id) === id ? r : null; } catch (e) { return null; } },
-    diz(id, n, estado, nome) { try { fs.writeFileSync(P + 'linha.ok.tmp', [id, n, estado, String(nome || '').replace(/[|\r\n]/g, ' ')].join('|')); fs.renameSync(P + 'linha.ok.tmp', P + 'linha.txt.ok'); } catch (e) {} } } }) : null; if (pai) M.pai = pai.M;
+    diz(id, n, estado, nome) { try { fs.writeFileSync(P + 'linha.ok.tmp', [id, n, estado, String(nome || '').replace(/[|\r\n]/g, ' ')].join('|')); fs.renameSync(P + 'linha.ok.tmp', P + 'linha.txt.ok'); } catch (e) {} } } }) : null; if (pai) { M.pai = pai.M; M.pai.erros = reg.lista('parent', 'SINUOSA_PARENT_FAILED'); }
   const idx = async () => Number(await ev('SINUOSA.idx()'));
   const volta0 = async u => { if (Number(await ev(`SINUOSA.ate(${u})`)) !== u) throw new Error('o histórico não voltou ao ponto certo'); };
   // Importa curvas novas e tira a importacao do historico na hora. Os keyframes lidos continuam valendo.
@@ -201,6 +204,7 @@
             if (await fixa(keys, mais) !== 'outra' || n > 1 || !(c.cam || mais.some(x => x.F.c.cam)) || await idx() !== foi) break;
             await volta0(u0); await poe(a, mais); foi = await idx(); aviso = ''; M.erros.pop(); M.refeitas = (M.refeitas || 0) + 1;
           }
+          if (/^curva diferente/.test(M.erros[M.erros.length - 1]) && aviso) reg.anota(M.erros[M.erros.length - 1]);
           M.fim.push(Math.round(performance.now() - t0));
         }
       }
@@ -299,8 +303,8 @@
   // A janela segue o Effect Controls enquanto existir. No simulador nao ha child_process.
   // Se o encaixe cair por qualquer motivo, volta sozinho.
   try { const { spawn } = require('child_process'); let f, vezes = 0, saindo = false; const liga = () => { f = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', AQUI + 'encaixe.ps1', '-Pasta', P, '-Projeto', trava || '-', ...(vinculo ? ['-Vinculo', vinculo] : [])], { windowsHide: true, stdio: 'ignore' }); f.on('error', () => {}); f.on('exit', () => { if (!saindo && ++vezes < 6) setTimeout(liga, 2000 * vezes); }); }; liga(); window.addEventListener('unload', () => { saindo = true; f.kill(); }); } catch (e) {}
-  diz('Preparando…');
-  for (;;) try { const v = (await pede('oi', {}, 2500)).versao; if (!/^0\.(1\.|2\.[01]$)/.test(v)) break; diz('Feche e abra o Premiere para terminar a atualização da Sinuosa'); await espera(5000); } catch (e) { diz('Esperando o motor da Sinuosa'); await espera(700); }
+  diz('Preparando…'); const chamou = Date.now(); let calado = false;
+  for (;;) try { const v = (await pede('oi', {}, 2500)).versao; if (!/^0\.(1\.|2\.[01]$)/.test(v)) break; diz('Feche e abra o Premiere para terminar a atualização da Sinuosa'); await espera(5000); } catch (e) { diz('Esperando o motor da Sinuosa'); if (!calado && Date.now() - chamou > 60000) { calado = true; reg.anota('motor sem resposta por 1 minuto ao abrir', 'abertura'); } await espera(700); }
   // A primeira importacao de um arquivo demora mais. Fica para depois de encaixar e mostrar a curva, com o mouse longe da tela.
   // Ela ocupa o Premiere por alguns segundos, uma vez por sessao. So com preparar: true em trava.json: sem isso, nada e importado enquanto a pessoa nao mexe na Sinuosa.
   let pronta = !preparar, ultT = -1, ultI = 0, topo = 0, paiVez = 0, laco = 0; const abriu = performance.now();

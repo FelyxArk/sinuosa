@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.felix.sinuosa" ExtensionBundleVersion="0.3.0" ExtensionBundleName="Sinuosa" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <ExtensionList><Extension Id="com.felix.sinuosa.tela" Version="0.3.0"/></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.felix.sinuosa" ExtensionBundleVersion="0.3.1" ExtensionBundleName="Sinuosa" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ExtensionList><Extension Id="com.felix.sinuosa.tela" Version="0.3.1"/></ExtensionList>
   <ExecutionEnvironment>
     <HostList><Host Name="PPRO" Version="[27.0,27.9]"/></HostList>
     <LocaleList><Locale Code="All"/></LocaleList>

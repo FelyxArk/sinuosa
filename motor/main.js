@@ -1,5 +1,5 @@
 // Motor da Sinuosa: grava keyframes nativos com curva. So aceita os comandos abaixo, por uma pasta do usuario deste PC.
-const ppro = require('premierepro'), fs = require('fs'), VERSAO = '0.3.0';
+const ppro = require('premierepro'), fs = require('fs'), VERSAO = '0.3.1';
 const PASTA = 'file:/' + require('os').homedir().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/?$/, '/') + 'AppData/Roaming/Sinuosa/'; let D = '', trava = '', travaV = '';
 // Sem painel: o manifesto nao declara nenhum e pede para carregar junto com o Premiere (loadEvent startup). Nada de alert aqui.
 let alvo = null; const guarda = new Map(); // assinatura das alcas -> { d, f } (numero duplo e simples), { p } (ponto) ou { o } (original)

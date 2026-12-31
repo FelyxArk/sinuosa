@@ -2,12 +2,44 @@
 $t=Get-Content (Join-Path $PSScriptRoot '..\painel\encaixe.ps1') -Raw; $m=[regex]::Match($t,"(?s)@'\r?\n(.*?)\r?\n'@"); Add-Type -ReferencedAssemblies System.Drawing,System.Windows.Forms -TypeDefinition $m.Groups[1].Value
 $ruim=0; function Ok($n,$a,$b){ if("$a" -ne "$b"){ $script:ruim++; "RUIM ${n}: $a, esperava $b" } }
 foreach($c in @(@('F1',0x70,0),@('F12',0x7B,0),@('Shift+5',0x35,2),@('Ctrl+Alt+K',0x4B,5),@('Page Up',0x21,0),@('Home',0x24,0),@('Teclado 5',0,0),@('Xis+K',0,0),@('Ctrl++',0,0))){ [S]::Tecla($c[0]); Ok $c[0] "$([S]::vk)" "$($c[1])"; if($c[1]){ Ok "$($c[0]) mods" ([S]::mods) $c[2] } }
-$cima=0; $baixo=0x8001; $presa=0x8000; $rapida=1
-function Seq($n,$passos,$espera){ [void][S]::Decide(0x8000,$false,$true); [void][S]::Decide(0,$false,$true); $r=''; foreach($p in $passos){ $r+=[int][S]::Decide($p[0],$p[1],$(if($p.Count -gt 2){$p[2]}else{$true})) }; Ok $n $r $espera }
-Seq 'em foco' @(@(0,$true),@(0x8001,$true),@(0x8001,$true),@(0,$true)) '0100'
-Seq 'de outro painel: so abre' @(@(0,$false),@(0x8001,$true),@(0x8000,$true),@(0,$true)) '0200'
-Seq 'de outro painel e depois de novo' @(@(0,$false),@(0x8001,$true),@(0,$true),@(0x8001,$true)) '0201'
-Seq 'toque rapido entre duas voltas' @(@(0,$true),@(1,$true),@(0,$true)) '010'
-Seq 'repeticao de tecla presa' @(@(0,$true),@(0x8001,$true),@(0x8001,$true),@(1,$true),@(0,$true)) '01000'
-Seq 'com Ctrl a mais' @(@(0,$true),@(0x8001,$true,$false),@(0,$true)) '000'
+# Quando abre e fecha. Cada passo: tempo em ms, tecla (1 apertada, 0 solta), onde esta o foco (1 Effect Controls ou Sinuosa, 0 outro painel,
+# -1 menu, aviso ou outro programa) e, se precisar, o que mais: X clique fora, V painel escondido, N tecla que nao e para o Premiere,
+# B botao liga, D botao desliga, L acabou de puxar a linha. O resultado e o estado depois de cada passo: A aberta, - fechada.
+function Seq($n,$passos,$espera){ $q=New-Object Regra; [void]$q.Passo(0,0,$true,0,$true,$false); $r=''
+ foreach($p in $passos){ $m="$($p[3])"; if($m -match 'B'){$q.Botao($true,$p[0])}; if($m -match 'D'){$q.Botao($false,$p[0])}; if($m -match 'L'){$q.Gesto($p[0])}
+  [void]$q.Passo($p[0],$(if($p[1]){0x8001}else{0}),$m -notmatch 'N',$p[2],$m -notmatch 'V',$m -match 'X'); $r+=$(if($q.on){'A'}else{'-'}) }; Ok $n $r $espera }
+Seq 'de outro painel: so leva' @(@(100,1,0),@(200,0,1),@(900,0,1)) '---'
+Seq 'de outro painel, e o Premiere troca o foco na mesma volta da tecla' @(@(100,1,1),@(200,0,1)) '--'
+Seq 'ja no painel: um toque abre, outro fecha' @(@(50,0,1),@(100,1,1),@(200,0,1),@(900,1,1),@(950,0,1)) '-AA--'
+Seq 'levou e depois abriu' @(@(100,1,0),@(200,0,1),@(500,1,1),@(600,0,1)) '--AA'
+Seq 'dois toques antes de o painel chegar: abre quando chega' @(@(100,1,0),@(150,0,0),@(300,1,0),@(350,0,0),@(700,0,1)) '----A'
+Seq 'dois toques, e o painel nunca chega' @(@(100,1,0),@(150,0,0),@(300,1,0),@(350,0,0),@(1500,0,0),@(1600,0,1)) '------'
+Seq 'tecla presa vale um toque' @(@(50,0,1),@(100,1,1),@(600,1,1),@(1100,1,1),@(1200,0,1)) '-AAAA'
+Seq 'outro painel em foco: fecha sozinha e continua fechada na volta' @(@(50,0,1),@(100,1,1),@(600,0,1),@(700,0,0),@(850,0,0),@(950,0,0),@(1200,0,1)) '-AAAA--'
+Seq 'foco que passa por outro painel num instante nao fecha' @(@(50,0,1),@(100,1,1),@(600,0,1),@(700,0,0),@(800,0,1),@(950,0,0),@(1000,0,1),@(1500,0,1)) '-AAAAAAA'
+Seq 'tecla logo depois de clicar em outro painel: volta fechada' @(@(50,0,1),@(100,1,1),@(600,0,1),@(700,0,0,'X'),@(760,1,0),@(800,0,1),@(1500,0,1)) '-AAA---'
+Seq 'menu, aviso ou outro programa: fica como esta' @(@(50,0,1),@(100,1,1),@(600,0,1),@(700,0,-1),@(9000,0,-1),@(9100,0,1),@(9200,1,1)) '-AAAAA-'
+Seq 'foi para outro programa e voltou direto na timeline' @(@(50,0,1),@(100,1,1),@(600,0,1),@(700,0,-1),@(9000,0,0,'X'),@(9300,0,0)) '-AAAA-'
+Seq 'tecla em outro programa nao conta' @(@(50,0,1),@(100,1,-1,'N'),@(200,0,-1),@(300,1,-1,'N')) '----'
+Seq 'painel atras de outra aba: a tecla nao abre' @(@(50,0,1),@(100,1,1,'V'),@(200,0,1)) '---'
+Seq 'painel ficou escondido: fecha' @(@(50,0,1),@(100,1,1),@(600,0,-1,'V'),@(900,0,-1,'V')) '-AA-'
+Seq 'botao, vindo de outro painel: espera o foco chegar' @(@(100,0,0,'B'),@(1500,0,0),@(1600,0,1),@(2100,0,1),@(2200,0,0),@(2500,0,0)) 'AAAAA-'
+Seq 'botao, o foco nao veio e a pessoa clicou fora' @(@(100,0,0,'B'),@(1500,0,0),@(1600,0,0,'X'),@(1900,0,0)) 'AAA-'
+Seq 'botao fecha' @(@(50,0,1),@(100,0,1,'B'),@(900,0,1,'D')) '-A-'
+Seq 'linha ate a timeline: continua aberta ate clicar fora' @(@(50,0,1),@(100,1,1),@(600,0,1),@(3000,0,0,'L'),@(9000,0,0),@(9100,0,0,'X'),@(9400,0,0)) '-AAAAA-'
+# De que painel e a janela em foco, com janelas de verdade que nunca aparecem na tela.
+function Jan($txt,$pai){ $c=New-Object Windows.Forms.Panel; $c.Text=$txt; if($pai){$pai.Controls.Add($c)}; [void]$c.Handle; $c }
+$raiz=New-Object Windows.Forms.Form; [void]$raiz.Handle; $tab='DroverLord - TabPanel Window'; $ec=Jan $tab $raiz; $campo=Jan '' (Jan '' $ec); $tl=Jan $tab $raiz; $busca=Jan '' $tl; $solta=Jan '' $raiz
+[S]::main=$raiz.Handle; [S]::ec=$ec.Handle
+Ok 'foco no painel' ([S]::Painel($ec.Handle)) 1; Ok 'campo de valor dentro dele' ([S]::Painel($campo.Handle)) 1; Ok 'timeline' ([S]::Painel($tl.Handle)) 0; Ok 'busca de outro painel' ([S]::Painel($busca.Handle)) 0
+Ok 'janela sem painel' ([S]::Painel($solta.Handle)) -1; Ok 'sem foco' ([S]::Painel([IntPtr]::Zero)) -1; Ok 'a janela do Premiere' ([S]::Painel($raiz.Handle)) -1
+# O laco inteiro, com um Premiere de mentira que nunca aparece: o botao abre, e com o painel escondido a Sinuosa fecha sozinha.
+# So janelas deste processo: pode haver uma Sinuosa de verdade aberta no Premiere.
+Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public class Bo{delegate bool P(IntPtr h,IntPtr l);[DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();[DllImport("user32.dll")] static extern bool EnumThreadWindows(uint t,P p,IntPtr l);[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);public static void Clica(){EnumThreadWindows(GetCurrentThreadId(),(h,l)=>{var s=new StringBuilder(40);GetWindowText(h,s,40);if(s.ToString()=="Sinuosa botao")PostMessage(h,0x201,(IntPtr)1,IntPtr.Zero);return true;},IntPtr.Zero);}}'
+$reg=Join-Path ([IO.Path]::GetTempPath()) "sinuosa-atalho-$PID.log"; $tela=New-Object Windows.Forms.Form; [void]$tela.Handle; [S]::win=$tela.Handle; [S]::projeto='*'; [S]::registro=$reg
+$passo=0; $rel=New-Object Windows.Forms.Timer; $rel.Interval=400
+$rel.Add_Tick({ $script:passo++; if($script:passo -eq 1){ [Bo]::Clica() }; if($script:passo -eq 4){ $rel.Stop(); $tela.Close() } }); $rel.Start()
+try{ [S]::Follow() }catch{ Ok 'laco' $_.Exception.InnerException 'sem erro' }
+$l=if(Test-Path $reg){ (Get-Content $reg -Encoding Unicode | ForEach-Object { $_.Substring(9) }) -join '; ' }else{ 'nada' }; Ok 'laco inteiro' $l 'botao: abre; fecha sozinha: Effect Controls escondido'
+Remove-Item -LiteralPath $reg -ErrorAction SilentlyContinue
 if($ruim){exit 1}; 'atalho ok'
