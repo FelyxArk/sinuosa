@@ -58,7 +58,7 @@ const graph = SinuosaGraph.createGraph($('g'), { fps: 30, duration: 4, start: 14
   const sel = $(de), menu = document.createElement('div'); menu.id = eu; menu.className = 'menu'; menu.hidden = true; menu.setAttribute('role', 'listbox'); document.body.append(menu); let hot = 0, itens = [];
   const pinta = rola => itens.forEach((d, i) => { d.classList.toggle('hot', i === hot); if (rola && i === hot) d.scrollIntoView({ block: 'nearest' }); });
   const fecha = () => { menu.hidden = true; sel.removeAttribute('aria-expanded'); };
-  const escolhe = i => { const v = itens[i] && itens[i].dataset.v; fecha(); if (v !== undefined && v !== sel.value) { sel.value = v; sel.dispatchEvent(new Event('change')); } };
+  const escolhe = i => { const v = itens[i] && itens[i].dataset.v; fecha(); if (v !== undefined && v !== sel.value) { sel.value = v; sel.dispatchEvent(new Event('change')); } else if (v) sel.dispatchEvent(new Event('mesmo')); };
   function abre() {
     if (sel.disabled || !sel.options.length) return; const de = menu.hidden ? -1 : hot; if (menu.hidden) sel.dispatchEvent(new Event('abrindo')); menu.textContent = ''; itens = []; hot = de; let gr = null;
     for (const o of sel.options) {

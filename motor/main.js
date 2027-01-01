@@ -1,5 +1,5 @@
 // Motor da Sinuosa: grava keyframes nativos com curva. So aceita os comandos abaixo, por uma pasta do usuario deste PC.
-const ppro = require('premierepro'), fs = require('fs'), VERSAO = '0.4.1';
+const ppro = require('premierepro'), fs = require('fs'), VERSAO = '0.5.6';
 const PASTA = 'file:/' + require('os').homedir().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/?$/, '/') + 'AppData/Roaming/Sinuosa/'; let D = '', trava = '', travaV = '';
 // Sem painel: o manifesto nao declara nenhum e pede para carregar junto com o Premiere (loadEvent startup). Nada de alert aqui.
 let alvo = null; const guarda = new Map(); // assinatura das alcas -> { d, f } (numero duplo e simples), { p } (ponto) ou { o } (original)
@@ -38,7 +38,10 @@ const retrato = async ch => {
 };
 const cmd = {
   async vinculos({ seq }) { const p = await projV(); return { d: leV(await ppro.Properties.getProperties(await seqV(p, seq))) }; },
-  // itens = [{ v, ini, inp, m (marca), c (posicao do efeito) | novo, pos, esc, rot = [[ticks, valor]] ou [[null, valor]] parado, tira, larga }].
+  // itens = [{ v, ini, inp, m (marca), c (posicao do efeito) | novo, pos, esc, rot = [[ticks, valor, curva]] ou [[null, valor]] parado,
+  // curva: nada (como sempre foi), 'l' reta, 'h' Hold, ou a assinatura de um keyframe da biblioteca ja importada ('!' no fim: e ele e Hold);
+  // anc = ancora do efeito [x, y], so nos vinculos que copiam os keyframes do pai,
+  // ob = obturador [Use Composition's Shutter Angle, Shutter Angle], so quando muda, tira, larga }].
   // Efeitos, keyframes e dados numa transacao so. Ligar tem uma antes, que poe o efeito neutro: ele so aceita keyframes depois de entrar.
   async vincula({ seq, itens, antes, dados, nome }) {
     const p = await projV(), s = await seqV(p, seq), pr = await ppro.Properties.getProperties(s), t0 = Date.now(), L = []; if (leV(pr) !== antes) return { erro: 'os vínculos mudaram' };
@@ -50,7 +53,12 @@ const cmd = {
     const poe = (c, par, l, f) => {
       const d = par.getKeyframeListAsTickTimes(); if (d.length === 1) c.addAction(par.createRemoveKeyframeAction(d[0], false)); else if (d.length) c.addAction(par.createRemoveKeyframeRangeAction(d[0], d[d.length - 1], false));
       if (l[0][0] === null) { if (par.isTimeVarying()) c.addAction(par.createSetTimeVaryingAction(false)); return parado(c, par, f(l[0][1])); }
-      if (!par.isTimeVarying()) c.addAction(par.createSetTimeVaryingAction(true)); for (const [t, v] of l) { const k = par.createKeyframe(f(v)); k.position = T(t); c.addAction(par.createAddKeyframeAction(k)); }
+      if (!par.isTimeVarying()) c.addAction(par.createSetTimeVaryingAction(true)); for (const k of prontos.get(l) || l.map(([t, v]) => { const k = par.createKeyframe(f(v)); k.position = T(t); return k; })) c.addAction(par.createAddKeyframeAction(k));
+    }, prontos = new Map(), IM = ppro.Constants.InterpolationMode,
+    // Keyframes com curva: montados antes da transacao, porque o modo (Hold, reta) so da para escolher esperando a resposta do Premiere.
+    // Se ele recusar o modo, o painel percebe na conferencia do movimento e grava um keyframe por quadro.
+    monta = async (par, l, f, ponto) => {
+      if (!l.some(k => k[2])) return; const o = []; for (const [t, v, g] of l) { const fixo = !g || g === 'h' || g === 'l', hold = !fixo && g.endsWith('!'), q = fixo ? null : guarda.get(g), k = fixo ? par.createKeyframe(f(v)) : q && q[ponto ? 'p' : 'd']; if (!k) throw new Error('falta curva'); k.position = T(t); if (!fixo) k.value = f(v); if (g === 'h' || g === 'l' || hold) try { await k.setTemporalInterpolationMode(g === 'l' ? IM.LINEAR : IM.HOLD); } catch (e) {} o.push(k); } prontos.set(l, o);
     }, PT = v => new ppro.PointF(v[0], v[1]), N = v => v, G = [['pos', 1, PT], ['esc', 3, N], ['rot', 7, N]]; let ok = true, mexi = false;
     // gravou: diz ao painel se ha algo nosso no historico para desfazer.
     try {
@@ -59,8 +67,9 @@ const cmd = {
       if (novos.length) { mexi = true; p.lockedAccess(() => { ok = p.executeTransaction(c => novos.forEach(q => c.addAction(q.em < q.antes.length ? q.ch.createInsertComponentAction(q.novo, q.em) : q.ch.createAppendComponentAction(q.novo))), nome); }); }
       // So escreve se ele entrou mesmo ali e os outros efeitos estao como antes: um lugar errado gravaria por cima do efeito de outra pessoa.
       if (ok) for (const q of novos) { const d = await retrato(q.ch), [eu] = d.splice(q.em, 1); if (!eu || JSON.parse(eu)[0] !== GEO || d.join() !== q.antes.join()) return { erro: 'o Premiere não guardou o efeito', gravou: true }; q.x = q.ch.getComponentAtIndex(q.em); }
+      if (ok) for (const { i, x } of L) if (!i.tira && !i.larga) for (const [k, j, f] of G) await monta(x.getParam(j), i[k], f, j === 1);
       p.lockedAccess(() => {
-      if (ok) { mexi = true; ok = p.executeTransaction(c => { for (const { i, ch, x, novo } of L) { if (i.tira) c.addAction(ch.createRemoveComponentAction(x)); else if (i.larga) parado(c, x.getParam(6), 0); else { if (novo) { parado(c, x.getParam(2), true); parado(c, x.getParam(6), i.m); } for (const [k, j, f] of G) poe(c, x.getParam(j), i[k], f); } }
+      if (ok) { mexi = true; ok = p.executeTransaction(c => { for (const { i, ch, x, novo } of L) { if (i.tira) c.addAction(ch.createRemoveComponentAction(x)); else if (i.larga) parado(c, x.getParam(6), 0); else { if (novo) { parado(c, x.getParam(2), true); parado(c, x.getParam(6), i.m); } if (i.anc) { const a = x.getParam(0); if (a.isTimeVarying()) c.addAction(a.createSetTimeVaryingAction(false)); parado(c, a, PT(i.anc)); } for (const [k, j, f] of G) poe(c, x.getParam(j), i[k], f); if (i.ob) { const a = x.getParam(10); parado(c, x.getParam(9), !!i.ob[0]); if (a.isTimeVarying()) c.addAction(a.createSetTimeVaryingAction(false)); parado(c, a, i.ob[1]); } } }
         c.addAction(dados ? pr.createSetValueAction(CHAVE, dados, ppro.Constants.PropertyType.PERSISTENT) : pr.createClearValueAction(CHAVE)); }, nome); }
     }); } catch (e) { return { erro: String(e && e.message || e), gravou: mexi }; }
     if (!ok) return { erro: 'o Premiere recusou a troca', gravou: L.some(q => q.novo) };

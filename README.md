@@ -8,7 +8,7 @@ Editor de curvas dentro do Premiere Pro 25.6, 2026 e 2027, encaixado na área de
 
 ![Gráfico da Sinuosa com os keyframes selecionados e as alças à mostra](docs/tela.jpg)
 
-**Versão 0.4.1.** Comece em cópias dos seus projetos.
+**Versão 0.5.6.** Comece em cópias dos seus projetos.
 
 ## Antes de instalar
 
@@ -40,10 +40,10 @@ Download `Sinuosa-<version>.zip` from [Releases](https://github.com/FelyxArk/sin
 - Segue o Effect Controls: clique no nome de uma propriedade lá e a curva dela abre aqui. No menu de propriedades da Sinuosa, Ctrl+clique junta ou tira uma propriedade.
 - Várias propriedades editadas juntas: a mesma forma vai para todas, cada uma na sua escala, num desfazer só.
 - Curvas prontas em uma faixa que pode ser recolhida, e as suas próprias na frente: **Save curve** guarda o trecho selecionado; o botão direito renomeia, troca ou apaga.
-- **Parent link:** um clipe acompanha a posição, a escala e a rotação de outro. Arraste a linha até o clipe pai na timeline ou escolha pelo nome. [Como funciona](docs/PARENT-LINK.md).
+- **Parent link:** um clipe acompanha a posição, a escala e a rotação de outro, feitas no Motion ou no efeito Transform. Arraste a linha até o clipe pai na timeline ou escolha pelo nome. [Como funciona](docs/PARENT-LINK.md).
 - Agulha ligada à linha do tempo, nos dois sentidos.
 - O botão de desfazer da janela volta o gesto inteiro de uma vez.
-- Abre quando você pede: com o Effect Controls em foco, o atalho dele no Premiere abre e fecha a Sinuosa. De outro painel, o atalho só leva até o Effect Controls. O botão no rodapé do painel faz o mesmo.
+- Abre quando você pede: com o Effect Controls aparecendo na tela, um toque no atalho dele no Premiere abre a Sinuosa, mesmo que você esteja na timeline, e outro toque fecha. Se ele estiver escondido atrás de outra aba, o atalho só traz o painel. O botão no rodapé do painel faz o mesmo.
 - Fecha sozinha quando você passa para outro painel do Premiere.
 
 Funciona nas propriedades de vídeo com número (Opacity, Scale, Rotation, controles do Lumetri e de outros efeitos) e em Position e Anchor Point.

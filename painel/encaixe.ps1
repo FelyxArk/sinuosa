@@ -26,19 +26,23 @@ public static Bitmap Desenha(Point a,Point b,bool vale,float e,string nome,int f
 public void Poe(Point a,Point b,bool vale,float e,string nome,int fimX){Point c;using(var q=Desenha(a,b,vale,e,nome,fimX,out c)){IntPtr t=GetDC(IntPtr.Zero),d=CreateCompatibleDC(t),o=q.GetHbitmap(Color.FromArgb(0)),v=SelectObject(d,o);var s=q.Size;var z=Point.Empty;var w=new B{a=255,m=1};try{UpdateLayeredWindow(Handle,t,ref c,ref s,d,ref z,0,ref w,2);}finally{SelectObject(d,v);DeleteObject(o);DeleteDC(d);ReleaseDC(IntPtr.Zero,t);}}SetWindowPos(Handle,(IntPtr)(-1),0,0,0,0,0x53);} }
 // Quando a Sinuosa abre e fecha (Felix 31/12). A tecla so abre ou fecha com o Effect Controls a vista e ja em foco: vinda de outro painel,
 // ela so leva ate ele. Com o foco em outro painel do Premiere, a Sinuosa fecha sozinha.
-public class Regra { public bool on,perdoa; bool foco,alta=true; long trouxe,pede,fora,abriu; const int Espera=200;
+public class Regra { public bool on,perdoa; bool foco,via,alta=true; long trouxe,pede,fora,abriu; const int Espera=200,Segundo=3000;
 void Abre(long t){on=true;abriu=t;perdoa=true;pede=0;fora=0;}
 // Aberta pelo botao ou no meio de um gesto nosso que leva o foco para a timeline: outro painel em foco nao fecha, ate a pessoa clicar fora.
 public void Botao(bool v,long t){if(v)Abre(t);else on=false;} public void Gesto(long t){perdoa=true;abriu=t;} public void Tecla(){alta=true;}
+// O que decide se a tecla abre e o Effect Controls estar aparecendo na tela, e nao estar em foco (pedido do Felix, 31/12 e 01/01):
+// aparecendo, um toque abre, venha de que painel vier; escondido atras de outra aba, o toque so traz o painel.
 // k: estado da tecla. onde: 1 Effect Controls ou Sinuosa, 0 outro painel, -1 nao da para saber (menu, aviso, outro programa): fica como esta.
 // vale: a tecla e para o Premiere. visto: o Effect Controls esta aparecendo. fora: a pessoa acabou de clicar fora dos dois.
 // Devolve 0 nada, 1 abriu, 2 fechou, 3 fechou sozinha, 4 a tecla so leva ao painel.
 public int Passo(long t,int k,bool vale,int onde,bool visto,bool clicou){
- // O foco que vale e o da volta anterior, de antes da tecla: o Premiere tambem reage a ela e ja pode ter trocado de painel.
- bool toque=!alta&&(k&0x8001)!=0&&vale,aqui=foco&&visto; alta=(k&0x8000)!=0; if(onde>=0)foco=onde==1; int r=0;
- if(toque){ if(aqui){if(on){on=false;r=2;}else{Abre(t);r=1;}pede=trouxe=0;} else{ if(on&&!perdoa)on=false; if(!on&&t<trouxe)pede=t+1000; trouxe=t+1000; r=4; } }
+ // Vale se ele aparecia na volta anterior, antes da tecla: o Premiere tambem reage a ela e ja pode ter trazido o painel.
+ bool toque=!alta&&(k&0x8001)!=0&&vale,antes=via,aqui=foco; alta=(k&0x8000)!=0; via=visto; if(onde>=0)foco=onde==1; int r=0;
+ if(toque){ if(on&&(aqui||perdoa)){on=false;r=2;pede=trouxe=0;} else if(antes&&visto){Abre(t);r=1;trouxe=0;} else{ on=false; if(t<trouxe)pede=t+Segundo; trouxe=t+Segundo; r=4; } }
  // Segundo toque antes de o Premiere terminar de trazer o painel: abre assim que ele chegar.
- else if(pede>0){if(foco&&visto){Abre(t);r=1;}else if(t>pede)pede=0;}
+ // Com o Premiere ocupado, ele pode levar segundos para trazer o painel. Um clique em outro lugar desiste.
+ else if(clicou)pede=trouxe=0;
+ else if(pede>0){if(visto){Abre(t);r=1;}else if(t>pede)pede=0;}
  if(clicou||onde==1&&t-abriu>400)perdoa=false;
  if(!on||visto&&(onde!=0||perdoa))fora=0; else if(fora==0)fora=t+1; else if(t-fora>=Espera){on=false;fora=0;r=3;}
  return r; } }
@@ -51,7 +55,7 @@ public static readonly string[] NOMES_PAINEL={"Effect Controls","Controles de ef
 public static readonly string[] NOMES_TIMELINE={"Timelines","Linhas de tempo","Líneas de tiempo","Séquences","Schnittfenster","Timeline","タイムライン","타임라인","时间轴","Таймлайны"};
 // Texto do menu sem a letra do Alt: "Linhas de &tempo", ou "(&T)" no fim em japones, coreano e chines.
 public static string Limpo(string s){return System.Text.RegularExpressions.Regex.Replace(s,"\\s*\\(&.\\)","").Replace("&","").Replace('\u2019','\'').Replace('\u00A0',' ').Trim();}
-static string acel=""; public static uint Item(IntPtr m,string[] f){int n=GetMenuItemCount(m);for(int i=0;i<n;i++){var u=GetSubMenu(m,i);if(u!=IntPtr.Zero){uint r=Item(u,f);if(r!=0)return r;}else{var s=new StringBuilder(300);GetMenuString(m,(uint)i,s,300,0x400);var q=s.ToString().Split((char)9);if(Array.IndexOf(f,Limpo(q[0]))>=0){acel=q.Length>1?q[1]:"";return GetMenuItemID(m,i);}}}return 0;}
+[ThreadStatic] static string acel; public static uint Item(IntPtr m,string[] f){int n=GetMenuItemCount(m);for(int i=0;i<n;i++){var u=GetSubMenu(m,i);if(u!=IntPtr.Zero){uint r=Item(u,f);if(r!=0)return r;}else{var s=new StringBuilder(300);GetMenuString(m,(uint)i,s,300,0x400);var q=s.ToString().Split((char)9);if(Array.IndexOf(f,Limpo(q[0]))>=0){acel=q.Length>1?q[1]:"";return GetMenuItemID(m,i);}}}return 0;}
  public delegate bool P(IntPtr h, IntPtr l); public struct R { public int L,T,Rr,B; }
 [StructLayout(LayoutKind.Sequential)] public struct G { public int cb,flags; public IntPtr a,f,c,m,s,k; public R r; }
 [DllImport("user32.dll")] static extern bool EnumWindows(P p,IntPtr l);
@@ -130,20 +134,24 @@ static bool Tem(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
 public static int Painel(IntPtr f){for(int i=0;f!=IntPtr.Zero&&f!=main&&i<24;i++,f=Acima(f,1)){if(f==ec)return 1;if(T(f)=="DroverLord - TabPanel Window")return 0;}return -1;}
 static int Onde(){var w=GetForegroundWindow();if(w!=IntPtr.Zero&&(w==win||Acima(w,1)==win))return 1;if(w==IntPtr.Zero||!Mine())return -1;if(w!=main&&C(w).StartsWith("PLUGPLUG_UI"))return 0;return Painel(FocoDe());}
 // Letra ou numero pode ser alguem digitando um valor no painel: so vale com o foco no proprio painel ou na Sinuosa.
-public static string registro=""; static bool apertado,focar;
+public static string registro=""; static bool apertado,focar; static long levou=0,volta=0;
 static void Escreve(string s){try{System.IO.File.AppendAllText(registro,DateTime.Now.ToString("HH:mm:ss")+" "+s+"\r\n",Encoding.Unicode);}catch(Exception){}}
 // Leva o foco ao Effect Controls, como o item do menu Window.
 static void Foca(){IntPtr z;uint id=Item(GetMenu(main),NOMES_PAINEL);if(id!=0&&IsWindowEnabled(main)&&!Menu())SendMessageTimeout(main,0x111,(IntPtr)(int)id,IntPtr.Zero,2,600,out z);}
 static void Atalho(Bt bt,long t){ bool dn=Tem(1),novo=dn&&!apertado; apertado=dn; int onde=Onde();
  if(bt.on!=regra.on){regra.Botao(bt.on,t);focar=bt.on&&onde!=1;Escreve("botao: "+(bt.on?"abre":"fecha"));} if(focar&&!dn){focar=false;Foca();}
- bool clicou=false; if(novo){Point m;GetCursorPos(out m);var h=WindowFromPoint(m);clicou=h!=ec&&h!=bt.Handle&&h!=win&&Acima(h,2)!=win;}
+ bool clicou=false; if(novo){Point m;GetCursorPos(out m);var h=WindowFromPoint(m);clicou=Painel(h)!=1&&h!=bt.Handle&&h!=win&&Acima(h,2)!=win;}
  bool vale=Mine()&&IsWindowEnabled(main)&&!Menu()&&Tem(0x11)==((mods&1)!=0)&&Tem(0x10)==((mods&2)!=0)&&Tem(0x12)==((mods&4)!=0);
  if(vale&&vk>=0x30&&vk<0x70&&onde==1&&GetForegroundWindow()==main&&FocoDe()!=ec)vale=false;
- int r=regra.Passo(t,vk==0?0:GetAsyncKeyState(vk),vale,onde,IsWindowVisible(ec),clicou);
+ bool vis0=IsWindowVisible(ec); int r=regra.Passo(t,vk==0?0:GetAsyncKeyState(vk),vale,onde,vis0,clicou);
  if(r!=0)Escreve(r==1?lida+": abre":r==2?lida+": fecha":r==3?"fecha sozinha: "+(onde==0?"outro painel em foco":"Effect Controls escondido"):lida+": so leva ao Effect Controls"+(regra.on?" (ja aberta)":""));
+ // Para saber, num relato de F1 perdido, se o Premiere demorou a trazer o painel ou se nem trouxe.
+ if(r==4)levou=t; else if(levou>0){long d=t-levou; if(onde==1){if(d>300)Escreve("o Effect Controls chegou em "+d+" ms");levou=0;} else if(clicou||r!=0)levou=0; else if(d>3000){Escreve("o Effect Controls nao chegou em 3 s: foco "+onde+(vis0?"":", painel escondido"));levou=0;}}
+ // Fechou pela tecla: o foco fica no Effect Controls, e nao no painel que o Premiere escolher.
+ if(r==2)volta=t+600; if(volta>0){if(clicou||r==1||r==4||t>volta)volta=0;else if(onde==0&&GetForegroundWindow()==main){volta=0;Escreve("ao fechar, o foco foi para outro painel: devolvido");Foca();}}
  if(bt.on!=regra.on){bt.on=regra.on;bt.Invalidate();} }
 public static void Follow(){ regra=new Regra(); lida=null; focar=false; bool ligado=false; if(vinculo!=""){preso=false;Mouse();} bool baixo=false,nosso=false,pronta=false; long ler=0; var bt=new Bt(); bt.on=false; var hb=bt.Handle; bool bs=false; var sw=Stopwatch.StartNew(); R last=new R(); int div=-1; bool shown=false; long next=0; bool area=true; long tick=0; double lineMs=0; int lines=0; double cpu0=Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds; int moves=0,scans=0; long scanMs=0;
- long tc=0; while(IsWindow(ec)&&IsWindow(win)){ F.Application.DoEvents(); if(sw.ElapsedMilliseconds>=tc){tc=sw.ElapsedMilliseconds+5000;LeTecla();} Atalho(bt,sw.ElapsedMilliseconds); if(vinculo!=""&&System.IO.File.Exists(pede)){Linha();baixo=false;nosso=false;apertado=Tem(1);regra.Gesto(sw.ElapsedMilliseconds);} if(bt.on!=ligado){ligado=bt.on;if(ligado){ler=sw.ElapsedMilliseconds+200;next=Math.Max(1,sw.ElapsedMilliseconds);}} bool dn=(GetAsyncKeyState(1)&0x8000)!=0; if(vinculo!=""&&dn!=preso&&(!dn||Mine())){preso=dn;Mouse();} if(dn&&!baixo){Point m;GetCursorPos(out m);nosso=shown&&WindowFromPoint(m)==ec;} if(baixo&&!dn&&nosso){ler=sw.ElapsedMilliseconds+130;nosso=false;} baixo=dn; if(ler>0&&sw.ElapsedMilliseconds>=ler&&!dn){ler=0;if(Teste())Selecao(div);} if(!pronta&&!dn&&sw.ElapsedMilliseconds>2500){pronta=true;try{Ler(null,0,1);}catch(Exception e){log.Add("leitura: "+(e.InnerException??e).Message);}} bool vis=IsWindowVisible(ec)&&!IsIconic(main)&&Teste(); R r;GetWindowRect(ec,out r); bool ch=r.L!=last.L||r.T!=last.T||r.Rr!=last.Rr||r.B!=last.B;
+ long tc=0; while(IsWindow(ec)&&IsWindow(win)){ F.Application.DoEvents(); if(sw.ElapsedMilliseconds>=tc){tc=sw.ElapsedMilliseconds+5000;LeTecla();} Atalho(bt,sw.ElapsedMilliseconds); if(vinculo!=""&&System.IO.File.Exists(pede)){Linha();baixo=false;nosso=false;apertado=Tem(1);regra.Gesto(sw.ElapsedMilliseconds);} if(bt.on!=ligado){ligado=bt.on;if(ligado){ler=sw.ElapsedMilliseconds+200;next=Math.Max(1,sw.ElapsedMilliseconds);}} bool dn=(GetAsyncKeyState(1)&0x8000)!=0; if(vinculo!=""&&dn!=preso&&(!dn||Mine())){preso=dn;Mouse();} if(dn&&!baixo){Point m;GetCursorPos(out m);nosso=shown&&WindowFromPoint(m)==ec;} if(baixo&&!dn&&nosso){ler=sw.ElapsedMilliseconds+130;nosso=false;} baixo=dn; if(ler>0&&sw.ElapsedMilliseconds>=ler&&!dn){ler=0;if(Teste())Selecao(div);} if(!pronta&&!dn&&sw.ElapsedMilliseconds>2500){pronta=true;if(vinculo!="")Aquece();try{Ler(null,0,1);}catch(Exception e){log.Add("leitura: "+(e.InnerException??e).Message);}} bool vis=IsWindowVisible(ec)&&!IsIconic(main)&&Teste(); R r;GetWindowRect(ec,out r); bool ch=r.L!=last.L||r.T!=last.T||r.Rr!=last.Rr||r.B!=last.B;
   bool bv=vis&&Mine()&&r.Rr-r.L>360; if(bv!=bs||(bv&&ch)){SetWindowPos(hb,(IntPtr)(-1),r.Rr-138,r.B-31,22,22,(uint)(0x10|(bv?0x40:0x80)));bs=bv;}
   if((vis&&area&&bt.on)!=shown){vis=vis&&area&&bt.on;if(vis)Conteudo();SetWindowPos(win,IntPtr.Zero,0,0,0,0,(uint)(0x17|(vis?0x40:0x80)));shown=vis;vis=IsWindowVisible(ec)&&!IsIconic(main)&&Teste();}
   if(!ch&&vis&&sw.ElapsedMilliseconds>=tick&&GetForegroundWindow()!=IntPtr.Zero&&Mine()){ tick=sw.ElapsedMilliseconds+250; var q=Stopwatch.StartNew(); bool okl=!bt.on||area&&Line(r.L+div,r.T,r.B-r.T); lineMs+=q.ElapsedTicks*1000.0/Stopwatch.Frequency; lines++; if(!okl)next=sw.ElapsedMilliseconds; }
@@ -163,21 +171,34 @@ static void Responde(string id,string r,int n){try{System.IO.File.WriteAllText(s
 static int Longe(Point a,Point b){return Math.Max(Math.Abs(a.X-b.X),Math.Abs(a.Y-b.Y));}
 static void Clica(IntPtr tl,R r,Point p){var l=(IntPtr)(((p.Y-r.T)<<16)|((p.X-r.L)&0xFFFF));PostMessage(tl,0x200,IntPtr.Zero,l);PostMessage(tl,0x201,(IntPtr)1,l);PostMessage(tl,0x202,IntPtr.Zero,l);}
 // Enquanto a pessoa arrasta, cada parada em cima dos clipes vira um clique so na janela da timeline: o proprio Premiere marca o clipe,
-// e a tela responde (linha.txt.ok: id|n|estado|nome) se ele serve de pai. Estados: 0 nao serve, 1 serve, 2 parar, 3 clicar de novo.
+// e a tela responde (linha.txt.ok: id|n|estado|nome) se ele serve de pai. Estados: 0 nao serve, 1 serve, 2 parar, 3 clicar de novo,
+// 4 ja pode clicar. A linha aparece na hora: achar a timeline depende do Premiere, que pode estar ocupado, e por isso corre noutra linha de execucao.
+// Antes do 4 nenhum clique sai daqui. Se a pessoa soltar antes disso, o ponto fica guardado e a linha espera ali.
+class Preparo{ public volatile bool fim,acabou; public volatile int tl; public R r; public int div=-1; public bool falta;
+ public void Corre(){try{IntPtr z,f0=FocoDe();Marcas();if(fim)return;uint m=Marcada(MenuJanela(GetMenu(main)),false);if(m==0||fim)return;SendMessageTimeout(main,0x111,(IntPtr)(int)m,IntPtr.Zero,2,1500,out z);
+  // O foco ja estava la, ou acabou de chegar: antes disso ele ainda aponta para o painel de antes.
+  for(var q=Stopwatch.StartNew();!fim;Thread.Sleep(8)){var h=FocoDe();if(h!=IntPtr.Zero&&h!=ec&&(h!=f0||q.ElapsedMilliseconds>200)&&T(h)=="DroverLord - TabPanel Window"){R x;GetWindowRect(h,out x);div=Divider(h,x.Rr-x.L,x.B-x.T,null);r=x;falta=div<=0;tl=(int)h;return;}}
+ }catch(Exception){}finally{acabou=true;}} }
+// A primeira linha da sessao nao pode esperar o .NET carregar as letras e o desenho.
+static void Aquece(){try{Point c;using(var f=new Fio()){var h=f.Handle;using(Fio.Desenha(new Point(0,0),new Point(60,60),true,1,"Aa",9999,out c)){}}}catch(Exception){}}
 static void Linha(){ string t;try{t=System.IO.File.ReadAllText(pede);System.IO.File.Delete(pede);}catch(Exception){return;} var a=t.Split(' ');int x,y;if(a.Length!=3||!int.TryParse(a[1],out x)||!int.TryParse(a[2],out y))return; string id=a[0],ok=pede+".ok";foreach(char c in id)if(c<'0'||c>'9')return;
  if(!NoVinculo()||!Mine()||!Tem(1)){Responde(id,"fora",0);return;} try{System.IO.File.Delete(ok);}catch(Exception){} Responde(id,"passa",0);
- R w,tela;GetWindowRect(win,out w);GetWindowRect(main,out tela);var de=new Point(w.L+x,w.T+y);Point p,ante=de,uc=new Point(-9999,-9999);double e=GetDpiForWindow(main)/96.0;IntPtr tl=IntPtr.Zero,f0=FocoDe(),z;R r=new R();int div=-1,n=0;bool cancela=false,andou=false,bom=false;string nome="";long parou=0,clicou=-1000;
- Marcas();uint m=Marcada(MenuJanela(GetMenu(main)),false);if(m!=0)SendMessageTimeout(main,0x111,(IntPtr)(int)m,IntPtr.Zero,2,600,out z);var q=Stopwatch.StartNew();
- using(var f=new Fio()){ var hf=f.Handle; while(true){ bool baixo=Tem(1);GetCursorPos(out p);long ms=q.ElapsedMilliseconds; if(Tem(0x1B)||Tem(2)||!IsWindow(win)||ms>60000)cancela=true; if(!andou)andou=Longe(p,de)>6*e; if(Longe(p,ante)>2){ante=p;parou=ms;}
-  // O foco ja estava la, ou acabou de chegar: antes disso ele ainda aponta para o painel de antes.
-  if(tl==IntPtr.Zero&&m!=0){var h=FocoDe();if(h!=IntPtr.Zero&&h!=ec&&(h!=f0||ms>200)&&T(h)=="DroverLord - TabPanel Window"){GetWindowRect(h,out r);div=Divider(h,r.Rr-r.L,r.B-r.T,null);tl=h;if(div<=0)log.Add("linha: nao achei onde comecam os clipes");}}
+ R w,tela;GetWindowRect(win,out w);GetWindowRect(main,out tela);var de=new Point(w.L+x,w.T+y);Point p,ante=de,uc=new Point(-9999,-9999);double e=GetDpiForWindow(main)/96.0;IntPtr tl=IntPtr.Zero;R r=new R();int div=-1,n=0;bool cancela=false,andou=false,bom=false,pode=false,solto=false,sumiu=true;string nome="",feito="";long parou=0,clicou=-1000,soltou=0,veio=-1,pronta1=-1;Point ps=de;
+ var q=Stopwatch.StartNew();long pediu=0;try{pediu=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds-long.Parse(id);}catch(Exception){} var pr=new Preparo();bool foi=false;
+ try{using(var f=new Fio()){ var hf=f.Handle; while(true){ bool baixo=!solto&&Tem(1);if(solto)p=ps;else GetCursorPos(out p);long ms=q.ElapsedMilliseconds; if(solto&&Tem(1)||Tem(0x1B)||Tem(2)||!IsWindow(win)||ms>60000)cancela=true; if(!andou)andou=Longe(p,de)>6*e; if(Longe(p,ante)>2){ante=p;parou=ms;}
+  // So mexe no foco do Premiere quando a pessoa puxa de verdade: um clique parado na alca nao pode tirar o foco do Effect Controls.
+  if(!foi&&Longe(p,de)>2*e){foi=true;new Thread(pr.Corre){IsBackground=true}.Start();} if(tl==IntPtr.Zero&&pr.tl!=0){tl=(IntPtr)pr.tl;r=pr.r;div=pr.div;if(pr.falta)log.Add("linha: nao achei onde comecam os clipes");} if(pronta1<0&&pode&&tl!=IntPtr.Zero)pronta1=ms;
   bool v=tl!=IntPtr.Zero&&Vale(p,r,div,e)&&WindowFromPoint(p)==tl&&Mine()&&NoVinculo(),livre=!Tem(0x10)&&!Tem(0x11)&&!Tem(0x12);
-  if(System.IO.File.Exists(ok)){try{var k=System.IO.File.ReadAllText(ok).Split(new[]{'|'},4);System.IO.File.Delete(ok);if(k.Length==4&&k[0]==id){if(k[2]=="2")return;if(k[1]==n.ToString()){bom=k[2]=="1";nome=k[3];}}}catch(Exception){}}
-  if(cancela||!baixo){f.Hide();SetWindowPos(hf,IntPtr.Zero,0,0,0,0,0x97);F.Application.DoEvents(); if(cancela||!v||!andou){Responde(id,cancela?"cancelou":"fora",n);return;}
+  if(System.IO.File.Exists(ok)){try{var k=System.IO.File.ReadAllText(ok).Split(new[]{'|'},4);System.IO.File.Delete(ok);if(k.Length==4&&k[0]==id){if(k[2]=="2")return;if(k[2]=="4")pode=true;else if(k[1]==n.ToString()){bom=k[2]=="1";nome=k[3];}}}catch(Exception){}}
+  // Soltou antes de dar para clicar: guarda o ponto e espera ali, em vez de perder o gesto.
+  if(!cancela&&!baixo&&andou&&!(pode&&tl!=IntPtr.Zero)&&!(pr.acabou&&pr.tl==0)&&(!solto||ms-soltou<5000)){if(!solto){solto=true;soltou=ms;ps=p;}}
+  else if(cancela||!baixo){f.Hide();SetWindowPos(hf,IntPtr.Zero,0,0,0,0,0x97);F.Application.DoEvents(); if(cancela||!v||!andou||!pode){Responde(id,cancela?"cancelou":"fora",n);return;}
    if(Longe(p,uc)>6){Clica(tl,r,p);n++;} Responde(id,"solta",n);
    while(q.ElapsedMilliseconds<ms+1200){Thread.Sleep(8);if(!System.IO.File.Exists(ok))continue;try{var k=System.IO.File.ReadAllText(ok).Split(new[]{'|'},4);System.IO.File.Delete(ok);if(k.Length==4&&k[0]==id&&k[1]==n.ToString()){if(k[2]=="3"&&Mine()&&WindowFromPoint(p)==tl)Clica(tl,r,p);return;}}catch(Exception){}} return; }
-  if(!v){bom=false;nome="";uc=new Point(-9999,-9999);} else if(andou&&livre&&Longe(p,uc)>6&&ms-clicou>90&&(ms-parou>60||ms-clicou>220)){Clica(tl,r,p);uc=p;clicou=ms;n++;Responde(id,"passa",n);}
-  if(andou)f.Poe(de,p,bom,(float)e,nome,tela.Rr); F.Application.DoEvents();Thread.Sleep(8); } } }
+  if(!v){bom=false;nome="";uc=new Point(-9999,-9999);} else if(pode&&!solto&&andou&&livre&&Longe(p,uc)>6&&ms-clicou>90&&(ms-parou>60||ms-clicou>220)){Clica(tl,r,p);uc=p;clicou=ms;n++;Responde(id,"passa",n);}
+  // So redesenha quando algo mudou.
+  if(Longe(p,de)>2*e||!sumiu){string como=p.X+","+p.Y+","+bom+","+nome;if(como!=feito){feito=como;f.Poe(de,p,bom,(float)e,nome,tela.Rr);sumiu=false;if(veio<0)veio=ms;}} F.Application.DoEvents();Thread.Sleep(8); } }
+ }finally{pr.fim=true;Escreve("linha: pegou em "+pediu+" ms, apareceu em "+(veio<0?"-":(pediu+veio).ToString())+", pronta para clicar em "+(pronta1<0?"-":(pediu+pronta1).ToString())+(solto?", soltou antes":""));} }
 public static string Info(){R r;GetWindowRect(ec,out r);return "ec "+ec+" "+r.L+","+r.T+" "+(r.Rr-r.L)+"x"+(r.B-r.T)+" janela "+win;}
 public static R Rect(){R r;GetWindowRect(ec,out r);return r;} }
 '@

@@ -117,8 +117,10 @@
   // Com uma importacao em andamento, o desfazer espera a vez dele em vez de se perder.
   async function volta(n) { while (ocupado) await espera(15); ocupado = true; try { if (!pai || !await pai.desfaz()) for (let i = 0; i < n; i++) await ev('SINUOSA.desfaz()'); } finally { ocupado = false; sinal = ''; } }
   const ocupa = async f => { while (ocupado) await espera(15); ocupado = true; try { return await f(); } finally { ocupado = false; sinal = ''; if (pend) trabalha(); } };
-  const pai = vinculo ? SinuosaPai.tela({ ev, pede, V: SinuosaVinculo, projeto: vinculo, espera, diz, $, ocupa, traduz, linha: {
-    preso() { try { return fs.readFileSync(P + 'mouse.txt', 'utf8')[0] === '1'; } catch (e) { return false; } },
+  const pai = vinculo ? SinuosaPai.tela({ ev, pede, V: SinuosaVinculo, projeto: vinculo, espera, diz, $, ocupa, traduz, curvas: { caminho, noCaminho, perto, ajusta, curva }, garante, linha: {
+    // Arquivo vazio ou ocupado: o ajudante esta escrevendo agora, e vale a ultima leitura. Sem arquivo: null, nao ha quem avise.
+    anota(t) { try { const f = P + 'vinculo.log'; if (fs.existsSync(f) && fs.statSync(f).size > 200000) fs.writeFileSync(f, ''); fs.appendFileSync(f, new Date().toTimeString().slice(0, 8) + ' ' + t + '\r\n'); } catch (e) {} },
+    era: null, preso() { try { const t = fs.readFileSync(P + 'mouse.txt', 'utf8')[0]; if (t) this.era = t === '1'; return this.era; } catch (e) { return e.code && e.code !== 'ENOENT' ? this.era : null; } },
     pede(x, y) { const id = String(Date.now()), k = window.devicePixelRatio || 1; try { fs.writeFileSync(P + 'linha.txt.tmp', id + ' ' + Math.round(x * k) + ' ' + Math.round(y * k)); fs.renameSync(P + 'linha.txt.tmp', P + 'linha.txt'); } catch (e) {} return id; },
     resposta(id) { try { const r = JSON.parse(fs.readFileSync(P + 'linha.json', 'utf8')); return String(r.id) === id ? r : null; } catch (e) { return null; } },
     diz(id, n, estado, nome) { try { fs.writeFileSync(P + 'linha.ok.tmp', [id, n, estado, String(nome || '').replace(/[|\r\n]/g, ' ')].join('|')); fs.renameSync(P + 'linha.ok.tmp', P + 'linha.txt.ok'); } catch (e) {} } } }) : null; if (pai) { M.pai = pai.M; M.pai.erros = reg.lista('parent', 'SINUOSA_PARENT_FAILED'); }
@@ -328,7 +330,7 @@
     // Com vinculos na sequencia, olha mais vezes se algo mudou (uma pergunta de 1 ms); o resto do laco segue no ritmo de sempre.
     const perto = pai && pai.tem(), ritmo = performance.now() - vivo < 4000 ? 120 : 450; let foi = false; await Promise.race([espera(perto ? pai.pressa() ? 10 : 60 : ritmo), new Promise(r => { acorda = () => { foi = true; r(); }; })]); if (ocupado || g.busy()) { if (foi) laco = 0; continue; }
     // O vinculo continua valendo com a janela escondida.
-    if (pai && performance.now() - paiVez > (perto ? 8 : 200)) { ocupado = true; let antes = false; try { const q = await pai.passo(); if (q === 2) antes = true; else if (q) { sinal = ''; foi = true; } } finally { ocupado = false; paiVez = performance.now(); if (pend) trabalha(); } if (antes) continue; } // o filho primeiro, o grafico depois
+    if (pai && performance.now() - paiVez > (perto ? 8 : 200) && !(perto && pai.calmo())) { ocupado = true; let antes = false; try { const q = await pai.passo(); if (q === 2) antes = true; else if (q) { sinal = ''; foi = true; } } finally { ocupado = false; paiVez = performance.now(); if (pend) trabalha(); } if (antes) continue; } // o filho primeiro, o grafico depois
     if (ocupado || document.hidden) continue; if (perto && !foi && performance.now() - laco < ritmo) continue; laco = performance.now();
     const [s, t] = (await ev('SINUOSA.sinal()')).split('#'); if (ocupado || g.busy()) continue;
     // So com o clipe ja carregado: a leitura e do clipe que esta aberto agora.
