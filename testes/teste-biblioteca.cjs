@@ -10,5 +10,8 @@ try {
   assert(le(B.grava([[0, .5, .2, .5]], true).file).includes('0.3:0.3,5,0,')); // Os dois tipos juntos, com quantidades diferentes: Scale e Anti-flicker levam as de numero, Position leva as dela.
   const y = le(B.grava([[0, .5, 11, .5], [12, .3, 13, .9], [14, .5, 0, .5]], false, [[0, .5, 21, .5], [22, .4, 0, .6]]).file), ks = [...y.matchAll(/<Keyframes>914456685542400,([^<]*)<\/Keyframes>/g)].map(m => m[1].split(';').filter(Boolean));
   const num = ks.filter(k => k.length === 3 && k[1].includes('12.')), pos = ks.filter(k => k.length === 2 && k[0].startsWith('0.3:0.3') && k[1].includes('22.')); assert(num.length === 2 && pos.length === 1, 'tipos juntos ' + ks.map(k => k.length)); assert(!num.flat().some(k => /2[12]\.0/.test(k)) && !pos.flat().some(k => /1[1-4]\.0/.test(k)), 'linhas trocadas');
-  assert(num.some(k => k[0].startsWith('100.')) || num.flat().some(k => k.includes('100.')), 'Scale'); console.log('biblioteca ok');
+  assert(num.some(k => k[0].startsWith('100.')) || num.flat().some(k => k.includes('100.')), 'Scale'); const V = x => /<Project ObjectID="1" ClassID="[^"]+" Version="(\d+)"/.exec(x)[1], parado = x => x.match(/<(VideoComponentParam|PointComponentParam)\b[^>]*[^/]>[\s\S]*?<\/\1>/g).filter(p => !/<IsTimeVarying>/.test(p)).length;
+  // Premiere 25: projeto na versao 43, com toda propriedade parada marcada. No 26 e no 27, o modelo como ele e.
+  const abre = v => { const b = require('../painel/biblioteca.cjs')(D, v); return le(b.grava([[0, .5, 400, .5]], false).file); }, a25 = abre('25.6.0'); assert(V(a25) === '43' && parado(a25) === 0 && a25.includes('400.00000001'), '25'); for (const v of ['26.5.3', '27.0.0', '', undefined]) assert(V(abre(v)) === '45', String(v));
+  console.log('biblioteca ok');
 } finally { fs.rmSync(D, { recursive: true, force: true }); }

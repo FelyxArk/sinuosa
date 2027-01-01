@@ -1,5 +1,5 @@
 // Motor da Sinuosa: grava keyframes nativos com curva. So aceita os comandos abaixo, por uma pasta do usuario deste PC.
-const ppro = require('premierepro'), fs = require('fs'), VERSAO = '0.3.1';
+const ppro = require('premierepro'), fs = require('fs'), VERSAO = '0.4.1';
 const PASTA = 'file:/' + require('os').homedir().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/?$/, '/') + 'AppData/Roaming/Sinuosa/'; let D = '', trava = '', travaV = '';
 // Sem painel: o manifesto nao declara nenhum e pede para carregar junto com o Premiere (loadEvent startup). Nada de alert aqui.
 let alvo = null; const guarda = new Map(); // assinatura das alcas -> { d, f } (numero duplo e simples), { p } (ponto) ou { o } (original)
@@ -30,6 +30,12 @@ const le = async f => JSON.parse(await fs.readFile(D + f, { encoding: 'utf-8' })
 // Dados dos vinculos guardados na sequencia. Sem nenhum ainda, o Premiere responde "Unknown property"; outro erro nao pode virar lista vazia.
 const leV = pr => { try { return String(pr.getValue(CHAVE) || ''); } catch (e) { if (/unknown property/i.test(String(e && e.message || e))) return ''; throw e; } };
 const seqV = async (p, seq) => { const s = await p.getActiveSequence(); if (!s || s.guid.toString().toLowerCase() !== seq.toLowerCase()) throw new Error('sequencia'); return s; };
+// Efeitos do clipe, na ordem do Premiere: Opacity e Motion primeiro, e o resto de baixo para cima do Effect Controls. De um Transform vai
+// tambem o conteudo, para nao confundir o nosso com o de outra pessoa.
+const retrato = async ch => {
+  const r = []; for (let n = 0; n < ch.getComponentCount(); n++) { const c = ch.getComponentAtIndex(n), l = [await c.getMatchName()]; if (l[0] === GEO) for (let i = 0; i < 8; i++) { const q = c.getParam(i); if (q.isTimeVarying()) l.push(q.getKeyframeListAsTickTimes().map(t => t.ticks)); else { const k = await q.getStartValue(), v = k && k.value && k.value.value !== undefined ? k.value.value : k && k.value; l.push(v && v.x !== undefined ? [v.x, v.y] : v); } } r.push(JSON.stringify(l)); }
+  return r;
+};
 const cmd = {
   async vinculos({ seq }) { const p = await projV(); return { d: leV(await ppro.Properties.getProperties(await seqV(p, seq))) }; },
   // itens = [{ v, ini, inp, m (marca), c (posicao do efeito) | novo, pos, esc, rot = [[ticks, valor]] ou [[null, valor]] parado, tira, larga }].
@@ -47,8 +53,13 @@ const cmd = {
       if (!par.isTimeVarying()) c.addAction(par.createSetTimeVaryingAction(true)); for (const [t, v] of l) { const k = par.createKeyframe(f(v)); k.position = T(t); c.addAction(par.createAddKeyframeAction(k)); }
     }, PT = v => new ppro.PointF(v[0], v[1]), N = v => v, G = [['pos', 1, PT], ['esc', 3, N], ['rot', 7, N]]; let ok = true, mexi = false;
     // gravou: diz ao painel se ha algo nosso no historico para desfazer.
-    try { p.lockedAccess(() => {
-      const novos = L.filter(q => q.novo); if (novos.length) { mexi = true; ok = p.executeTransaction(c => novos.forEach(q => c.addAction(q.ch.createAppendComponentAction(q.novo))), nome); novos.forEach(q => { q.x = q.ch.getComponentAtIndex(q.ch.getComponentCount() - 1); }); }
+    try {
+      // O nosso fica logo depois do Motion na lista, que e o ultimo a agir: antes dos outros, uma borda ou mascara do clipe nao andaria junto.
+      const novos = L.filter(q => q.novo); for (const q of novos) { q.antes = await retrato(q.ch); q.em = 1 + Math.max(...q.antes.map((t, n) => /^\["AE\.ADBE (Motion|Opacity)"/.test(t) ? n : -1)); }
+      if (novos.length) { mexi = true; p.lockedAccess(() => { ok = p.executeTransaction(c => novos.forEach(q => c.addAction(q.em < q.antes.length ? q.ch.createInsertComponentAction(q.novo, q.em) : q.ch.createAppendComponentAction(q.novo))), nome); }); }
+      // So escreve se ele entrou mesmo ali e os outros efeitos estao como antes: um lugar errado gravaria por cima do efeito de outra pessoa.
+      if (ok) for (const q of novos) { const d = await retrato(q.ch), [eu] = d.splice(q.em, 1); if (!eu || JSON.parse(eu)[0] !== GEO || d.join() !== q.antes.join()) return { erro: 'o Premiere não guardou o efeito', gravou: true }; q.x = q.ch.getComponentAtIndex(q.em); }
+      p.lockedAccess(() => {
       if (ok) { mexi = true; ok = p.executeTransaction(c => { for (const { i, ch, x, novo } of L) { if (i.tira) c.addAction(ch.createRemoveComponentAction(x)); else if (i.larga) parado(c, x.getParam(6), 0); else { if (novo) { parado(c, x.getParam(2), true); parado(c, x.getParam(6), i.m); } for (const [k, j, f] of G) poe(c, x.getParam(j), i[k], f); } }
         c.addAction(dados ? pr.createSetValueAction(CHAVE, dados, ppro.Constants.PropertyType.PERSISTENT) : pr.createClearValueAction(CHAVE)); }, nome); }
     }); } catch (e) { return { erro: String(e && e.message || e), gravou: mexi }; }

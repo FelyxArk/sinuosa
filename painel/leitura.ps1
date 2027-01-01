@@ -1,5 +1,6 @@
 ﻿# Le o que esta selecionado no Effect Controls a partir de uma imagem do proprio painel: o Premiere nao oferece essa informacao.
 # Leia-Selecao devolve, para cada linha com texto, o nome, se esta marcada, se tem o cronometro azul e os keyframes (azuis = selecionados).
+param([string]$Idioma='')
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 Add-Type -ReferencedAssemblies System.Drawing @'
 using System; using System.Collections.Generic; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.IO; using System.Runtime.InteropServices; using System.Text;
@@ -20,7 +21,14 @@ public static class LeEC {
 [void][Windows.Graphics.Imaging.BitmapDecoder,Windows.Foundation.UniversalApiContract,ContentType=WindowsRuntime]
 $script:tarefa=([WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'})[0]
 function script:Get-Resposta($o,$t){$k=$script:tarefa.MakeGenericMethod($t).Invoke($null,@($o));if(-not $k.Wait(3000)){throw 'leitura demorou'};$k.Result}
-$script:motorTexto=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+# Com o Premiere em japones, coreano, chines ou russo, o leitor tem que ser o desse idioma, se o Windows o tiver. Nos outros, o de sempre.
+$script:motorTexto=$null
+if($Idioma -match '^(ja|ko|zh|ru)'){ try{ [void][Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime]; $script:motorTexto=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new($Idioma.Replace('_','-'))) }catch{} }
+if(-not $script:motorTexto){ $script:motorTexto=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+# Em japones, coreano e chines cada letra vem como uma palavra: uma so ja pode ser o comeco do nome. Seta e cronometro ficam longe dele.
+function script:Test-Solta($p,$q,[double]$z,[double]$sc){ if($p.Text.Length -gt 2 -or $p.Text -match '^[A-Z][a-z]$'){return $false}
+  if($p.Text -notmatch '[぀-ヿ㐀-鿿가-힯]'){return $true}; if(-not $q){return $true}
+  (([double]$q.BoundingRect.X-[double]$p.BoundingRect.X-[double]$p.BoundingRect.Width)/$z) -gt 5*$sc }
 # script: porque o encaixe carrega este arquivo de dentro de um bloco, e as funcoes precisam continuar existindo depois dele.
 function script:Read-Selecao([Drawing.Bitmap]$b,[int]$div,[double]$sc){
   if(-not $script:motorTexto){throw 'o Windows nao tem leitor de texto instalado'}
@@ -29,7 +37,7 @@ function script:Read-Selecao([Drawing.Bitmap]$b,[int]$div,[double]$sc){
     $q=Get-Resposta ($d.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap]); $o=Get-Resposta ($script:motorTexto.RecognizeAsync($q)) ([Windows.Media.Ocr.OcrResult]) } finally { $m.Dispose() }
   $r=foreach($l in $o.Lines){ $t='';$x0=-1.0;$x1=0.0;$y=0.0
     # Junta as palavras do nome e para no espaco grande antes do valor. Setas e o cronometro as vezes viram "letras": saem.
-    foreach($p in $l.Words){ $k=$p.BoundingRect;$a=[double]$k.X/$z;$e=$a+[double]$k.Width/$z; if($x0 -ge 0 -and $a-$x1 -gt 22*$sc){break}; if($x0 -lt 0 -and ($p.Text.Length -le 2 -and $p.Text -notmatch '^[A-Z][a-z]$') -and $a -lt 80*$sc){continue}
+    $pal=@($l.Words); for($i=0;$i -lt $pal.Count;$i++){ $p=$pal[$i]; $k=$p.BoundingRect;$a=[double]$k.X/$z;$e=$a+[double]$k.Width/$z; if($x0 -ge 0 -and $a-$x1 -gt 22*$sc){break}; if($x0 -lt 0 -and $a -lt 80*$sc -and (Test-Solta $p $(if($i+1 -lt $pal.Count){$pal[$i+1]}) $z $sc)){continue}
       if($x0 -lt 0){$x0=$a;$y=([double]$k.Y+[double]$k.Height/2)/$z}; $x1=$e; $t+=$(if($t){' '})+$p.Text }
     if($t){ [LeEC]::Linha($t,$x0,$x1,$y,$div,$sc) } }
   '['+(($r|Where-Object{$_}) -join ',')+']'

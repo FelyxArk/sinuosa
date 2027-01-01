@@ -33,7 +33,7 @@ Está em `painel/vinculo.js`, com provas em `testes/teste-vinculo.cjs`.
 
 A pose do pai é posição, escala e rotação; a âncora dele não entra. Se o pai também é filho, vale a pose já com o movimento herdado. Δ(t) é o que mudou no pai desde o quadro da agulha ao ligar. Rotação é diferença de ângulos e escala é razão, para valer em várias voltas.
 
-O Transform age antes do Motion fixo e leva E(t) = Mc(t)⁻¹ · Δ(t) · Mc(t), com a âncora no centro do quadro do clipe. Propriedade que não muda fica com um valor só, sem keyframes.
+O Transform fica depois dos outros efeitos do clipe (no fim da lista do Effect Controls), logo antes do Motion fixo: assim bordas e máscaras andam junto. Um efeito posto no clipe depois de ligar entra abaixo dele; para incluí-lo, escolha **None** e ligue de novo. O Transform leva E(t) = Mc(t)⁻¹ · Δ(t) · Mc(t), com a âncora no centro do quadro do clipe. Propriedade que não muda fica com um valor só, sem keyframes.
 
 ## Atualização
 

@@ -1,7 +1,7 @@
 'use strict';
 // Leitura e gravacao do projeto-modelo (.prproj). Extraido do Fluss (src/helper-project.cjs e src/preset-builder.cjs),
 // https://github.com/FelyxArk/fluss, Copyright 2026 Felix (FelyxArk), Apache License 2.0.
-// Modificado para a Sinuosa: ficaram so as partes de video usadas aqui; audio, planos e conversao de versao sairam.
+// Modificado para a Sinuosa: ficaram so as partes de video usadas aqui; audio e planos sairam.
 const fs = require('fs'), zlib = require('zlib');
 const MODELO = 'Sinuosa modelo';
 
@@ -50,4 +50,10 @@ function num(v) {
   if (Object.is(v, -0)) v = 0;
   return Number.isInteger(v) ? v + '.' : String(Number(v.toPrecision(17)));
 }
-module.exports = { MODELO, load, save, inspect, relinkMedia, num };
+// O Premiere 25 so abre projetos na versao 43, e nela propriedade parada sem IsTimeVarying conta como animada. O modelo e do 26 (45).
+function paraO25(xml) {
+  const out = xml.replace(/(<Project ObjectID="1" ClassID="[^"]+" Version=")\d+(")/, '$143$2');
+  if (out === xml) throw new Error('modelo sem o número de versão');
+  return out.replace(/<(VideoComponentParam|PointComponentParam)\b[^>]*[^/]>[\s\S]*?<\/\1>/g, b => /<IsTimeVarying>|<Keyframes>/.test(b) ? b : b.replace(/(\n(\t*))<StartKeyframe>/, '$1<IsTimeVarying>false</IsTimeVarying>$1<StartKeyframe>'));
+}
+module.exports = { MODELO, paraO25, load, save, inspect, relinkMedia, num };

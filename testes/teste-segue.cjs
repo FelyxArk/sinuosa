@@ -17,4 +17,10 @@ assert.equal(r(m1, lin('Rotation', 300, 1, 1, 1)), ' ?'); // nao esta na lista
 assert.equal(r(m1, lin('Scale', 134, 0, 1, 0, 1)), `1:${M}:1=[]`); // um cinza a vista e a contagem nao bate: abre sem selecionar
 const Q = [{ c: 2, m: 'X', i: 1, k: 2, nome: 'Point 1', grupo: 'Bend' }, { c: 2, m: 'X', i: 5, k: 2, nome: 'Blur X', grupo: 'Bend' }], rq = l => casa([l], Q, id).map(q => q.id).join(); // Point 2 e Blur Y tem um keyframe so: nao estao na lista
 assert.equal(rq(lin('Point 1', 100, 1, 1, 1)), '2:X:1'); assert.equal(rq(lin('Point 2', 100, 1, 1)), ''); assert.equal(rq(lin('Blur Y', 100, 1, 1)), ''); assert.equal(rq(lin('Blur X', 100, 1, 1, 1)), '2:X:5');
+// Outros idiomas do Premiere, com a exigencia maior. O leitor pode separar as letras ou perder um acento.
+const em = (l, ...nomes) => { const g = nomes.shift(), ps = nomes.map((n, i) => ({ c: 1, m: M, i, k: 2, nome: n, grupo: g })); return (...t) => casa([cab('fx ' + g, 92, 1), lin(t[0], 113, 1, 1, 1)], ps, id, .85).map(q => q.id.slice(-1)).join(); };
+const pt = em('pt', 'Movimento', 'Posição', 'Escala', 'Largura da escala'), de = em('de', 'Bewegung', 'Position', 'Links zuschneiden'), ja = em('ja', 'モーション', '位置', 'スケール', '回転'), ko = em('ko', '동작', '위치', '비율 조정'), zh = em('zh', '运动', '位置', '缩放', '缩放宽度'), ru = em('ru', 'Движение', 'Положение', 'Масштаб', 'Масштабировать ширину');
+assert.equal(pt('Posicao'), '0'); assert.equal(pt('Posição'), '0'); assert.equal(pt('Escala'), '1'); assert.equal(pt('Altura da escala'), ''); assert.equal(de('Links zuschneiden'), '1'); assert.equal(de('Rechts zuschneiden'), '');
+assert.equal(ja('位 置'), '0'); assert.equal(ja('ス ケ ー ル'), '1'); assert.equal(ja('回転'), '2'); assert.equal(ja('不透明度'), ''); assert.equal(ko('위치'), '0'); assert.equal(ko('비율조정'), '1'); assert.equal(zh('位 置'), '0'); assert.equal(zh('缩放'), '1'); assert.equal(zh('缩放高度'), '');
+assert.equal(ru('Положение'), '0'); assert.equal(ru('Масштаб'), '1'); assert.equal(ru('Масштабировать высоту'), '');
 console.log('segue ok');

@@ -67,7 +67,7 @@ $tem = Get-Motor
 if ($tem -ne $versao) {
   if ($tem -and [version]$tem -gt [version]$versao) { Invoke-Adobe '/remove' $MOTOR; [void](Wait-Motor '') }
   Invoke-Adobe '/install' $ccx
-  if (-not (Wait-Motor $versao)) { Pare 'O instalador da Adobe não pôs o motor. Confira se o Premiere Pro 2027 está instalado e tente de novo.' }
+  if (-not (Wait-Motor $versao)) { Pare 'O instalador da Adobe não pôs o motor. Confira se o Premiere Pro 25.6, 2026 ou 2027 está instalado e tente de novo.' }
 }
 Write-Host "Motor $versao instalado."
 

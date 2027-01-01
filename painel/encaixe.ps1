@@ -1,6 +1,6 @@
 ﻿# Encaixa a tela de curvas na coluna de keyframes do Effect Controls e mostra o botao de ligar/desligar. Vive enquanto a tela existir:
 # se o Premiere recriar os paineis (abrir projeto, trocar de workspace), espera o Effect Controls voltar e encaixa de novo.
-param([string]$Pasta=$env:TEMP,[string]$Projeto='-',[string]$Vinculo='')
+param([string]$Pasta=$env:TEMP,[string]$Projeto='-',[string]$Vinculo='',[string]$Idioma='')
 $log=Join-Path $Pasta 'encaixe.log'
 $mx=New-Object Threading.Mutex($false,'SinuosaEncaixe'); try{ if(-not $mx.WaitOne(20000)){exit} }catch [Threading.AbandonedMutexException]{}
 Add-Type -ReferencedAssemblies System.Drawing,System.Windows.Forms @'
@@ -45,7 +45,13 @@ public int Passo(long t,int k,bool vale,int onde,bool visto,bool clicou){
 public static class S {
 [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr h); [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr m); [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr m,int p); [DllImport("user32.dll")] static extern uint GetMenuItemID(IntPtr m,int p); [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr m,uint i,StringBuilder s,int n,uint f);
 // O numero do menu muda a cada abertura do Premiere: sempre procurar pelo nome.
-static string acel=""; static uint Item(IntPtr m,string f){int n=GetMenuItemCount(m);for(int i=0;i<n;i++){var u=GetSubMenu(m,i);if(u!=IntPtr.Zero){uint r=Item(u,f);if(r!=0)return r;}else{var s=new StringBuilder(300);GetMenuString(m,(uint)i,s,300,0x400);var q=s.ToString().Split((char)9);if(q[0].Replace("&","")==f){acel=q.Length>1?q[1]:"";return GetMenuItemID(m,i);}}}return 0;}
+// O Effect Controls e o menu Timelines em cada idioma do Premiere, com os nomes dos arquivos de traducao dele (26 e 27). Os ultimos da
+// primeira lista sao variantes de outras versoes.
+public static readonly string[] NOMES_PAINEL={"Effect Controls","Controles de efeitos","Controles de efectos","Options d'effet","Effekteinstellungen","Controllo effetti","エフェクトコントロール","효과 컨트롤","效果控件","Элементы управления эффектами","Controles de efeito","Controlli effetti"};
+public static readonly string[] NOMES_TIMELINE={"Timelines","Linhas de tempo","Líneas de tiempo","Séquences","Schnittfenster","Timeline","タイムライン","타임라인","时间轴","Таймлайны"};
+// Texto do menu sem a letra do Alt: "Linhas de &tempo", ou "(&T)" no fim em japones, coreano e chines.
+public static string Limpo(string s){return System.Text.RegularExpressions.Regex.Replace(s,"\\s*\\(&.\\)","").Replace("&","").Replace('\u2019','\'').Replace('\u00A0',' ').Trim();}
+static string acel=""; public static uint Item(IntPtr m,string[] f){int n=GetMenuItemCount(m);for(int i=0;i<n;i++){var u=GetSubMenu(m,i);if(u!=IntPtr.Zero){uint r=Item(u,f);if(r!=0)return r;}else{var s=new StringBuilder(300);GetMenuString(m,(uint)i,s,300,0x400);var q=s.ToString().Split((char)9);if(Array.IndexOf(f,Limpo(q[0]))>=0){acel=q.Length>1?q[1]:"";return GetMenuItemID(m,i);}}}return 0;}
  public delegate bool P(IntPtr h, IntPtr l); public struct R { public int L,T,Rr,B; }
 [StructLayout(LayoutKind.Sequential)] public struct G { public int cb,flags; public IntPtr a,f,c,m,s,k; public R r; }
 [DllImport("user32.dll")] static extern bool EnumWindows(P p,IntPtr l);
@@ -70,18 +76,20 @@ static string C(IntPtr h){var s=new StringBuilder(200);GetClassName(h,s,200);ret
 [StructLayout(LayoutKind.Sequential)] struct U { public uint cb,t; } [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref U u);
 static uint Parado(){var u=new U();u.cb=8;GetLastInputInfo(ref u);return (uint)Environment.TickCount-u.t;}
 public static IntPtr main,win,ec; public static string vinculo="",pede="",solta=""; public static List<string> log=new List<string>();
-public static void Find(uint pid){ EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p!=pid)return true;var t=T(h);if(t.StartsWith("Adobe Premiere - "))main=h;if(t=="Sinuosa"&&C(h).StartsWith("PLUGPLUG_UI"))win=h;return true;},IntPtr.Zero); }
+// "Adobe Premiere - projeto" no 26 e no 27; "Adobe Premiere Pro 2025 - projeto" no 25.
+public static bool Principal(string t){return System.Text.RegularExpressions.Regex.IsMatch(t,"^Adobe Premiere( Pro)?( 20\\d\\d)? - ");}
+public static void Find(uint pid){ EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);if(p!=pid)return true;var t=T(h);if(Principal(t))main=h;if(t=="Sinuosa"&&C(h).StartsWith("PLUGPLUG_UI"))win=h;return true;},IntPtr.Zero); }
 // Aberto em algum lugar do workspace (marcado no menu Window), mesmo atras de outra aba.
-public static bool Aberto(){uint id=Item(GetMenu(main),"Effect Controls");return id!=0&&(GetMenuState(GetMenu(main),id,0)&8)!=0;}
+public static bool Aberto(){uint id=Item(GetMenu(main),NOMES_PAINEL);return id!=0&&(GetMenuState(GetMenu(main),id,0)&8)!=0;}
 // O Premiere so atualiza essas marcas quando o menu Window abre; este aviso pede a atualizacao sem abrir nada.
-static void Marcas(){IntPtr m=GetMenu(main),z;uint id=Item(m,"Effect Controls");for(int i=0;id!=0&&i<GetMenuItemCount(m);i++){var u=GetSubMenu(m,i);if(u!=IntPtr.Zero&&GetMenuState(u,id,0)!=0xFFFFFFFF){SendMessageTimeout(main,0x117,u,(IntPtr)i,2,1000,out z);return;}}}
+static void Marcas(){IntPtr m=GetMenu(main),z;uint id=Item(m,NOMES_PAINEL);for(int i=0;id!=0&&i<GetMenuItemCount(m);i++){var u=GetSubMenu(m,i);if(u!=IntPtr.Zero&&GetMenuState(u,id,0)!=0xFFFFFFFF){SendMessageTimeout(main,0x117,u,(IntPtr)i,2,1000,out z);return;}}}
 static bool Menu(){uint p;var g=new G();g.cb=Marshal.SizeOf(typeof(G));return GetGUIThreadInfo(GetWindowThreadProcessId(main,out p),ref g)&&(g.flags&0x1E)!=0;}
 static long marcou; static bool Olha(){long t=Environment.TickCount;if(!Aberto()&&Math.Abs(t-marcou)>1000){marcou=t;Marcas();}return Aberto();}
 public static void Janela(){uint p;GetWindowThreadProcessId(win,out p);main=IntPtr.Zero;Find(p);}
 public static string Titulo(){return T(main).TrimEnd(' ','*');}
 // Trazer o Effect Controls para a frente muda o foco dentro do Premiere: sem dialogo nem menu aberto, e com a pessoa parada se ela estiver nele.
 public static bool Pronto(){return main!=IntPtr.Zero&&IsWindowEnabled(main)&&!IsIconic(main)&&Teste()&&!Menu()&&(!Mine()||(GetAsyncKeyState(1)&0x8000)==0&&Parado()>400)&&Olha();}
-public static void Panel(uint lim){ uint id=Item(GetMenu(main),"Effect Controls"); if(id==0){ec=IntPtr.Zero;return;} IntPtr z; if(SendMessageTimeout(main,0x111,(IntPtr)(int)id,IntPtr.Zero,0,lim,out z)==IntPtr.Zero){ec=IntPtr.Zero;return;} Thread.Sleep(250); uint p;uint t=GetWindowThreadProcessId(main,out p);var g=new G();g.cb=Marshal.SizeOf(typeof(G));GetGUIThreadInfo(t,ref g); ec=T(g.f)=="DroverLord - TabPanel Window"?g.f:IntPtr.Zero; }
+public static void Panel(uint lim){ uint id=Item(GetMenu(main),NOMES_PAINEL); if(id==0){ec=IntPtr.Zero;return;} IntPtr z; if(SendMessageTimeout(main,0x111,(IntPtr)(int)id,IntPtr.Zero,0,lim,out z)==IntPtr.Zero){ec=IntPtr.Zero;return;} Thread.Sleep(250); uint p;uint t=GetWindowThreadProcessId(main,out p);var g=new G();g.cb=Marshal.SizeOf(typeof(G));GetGUIThreadInfo(t,ref g); ec=T(g.f)=="DroverLord - TabPanel Window"?g.f:IntPtr.Zero; }
 // Divisoria = coluna de 1 px diferente dos dois lados na maior parte da altura do painel.
 public static int Divider(int w,int h,string save){return Divider(ec,w,h,save);} static int Divider(IntPtr ec,int w,int h,string save){ using(var b=new Bitmap(w,h)){ using(var g=Graphics.FromImage(b)){var dc=g.GetHdc();PrintWindow(ec,dc,2);g.ReleaseHdc(dc);} if(save!=null)b.Save(save);
  var d=b.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);var a=new byte[d.Stride*h];Marshal.Copy(d.Scan0,a,0,a.Length);b.UnlockBits(d);
@@ -108,10 +116,13 @@ static void Selecao(int div){ try{ R r;GetWindowRect(ec,out r);int w=r.Rr-r.L,h=
 // Atalho: o mesmo do Effect Controls no Premiere (lido do menu Window). A regra esta na classe Regra.
 [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern short VkKeyScan(char c);
 public static int vk,mods; static string lida=null; static Regra regra=new Regra();
-public static void Tecla(string t){vk=mods=0;var a=t.Split('+');for(int i=0;i<a.Length;i++){string k=a[i].Trim().ToLowerInvariant();int n;if(i<a.Length-1){if(k=="ctrl")mods|=1;else if(k=="shift")mods|=2;else if(k=="alt")mods|=4;else{mods=0;return;}}
- else if(k.Length==1){short v=VkKeyScan(k[0]);vk=v==-1||(v>>8)!=0?0:v&0xFF;}else if(k[0]=='f'&&int.TryParse(k.Substring(1),out n)&&n>0&&n<25)vk=0x6F+n;else if(k.Length>1)vk=Array.IndexOf(new[]{"page up","page down","end","home"},k)+0x21;if(vk==0x20)vk=0;}}
+// Shift, Page Up, Page Down, End e Home como o Premiere os escreve em cada idioma.
+static readonly string[] SH={"shift","may\u00FAs","maj","umschalt","maiusc"};
+static readonly string[][] NAV={new[]{"page up","re p\u00E1g","pg pr\u00E9c","bild-auf","pagsu"},new[]{"page down","av p\u00E1g","pg suiv","bild-ab","pagina gi\u00F9"},new[]{"end","fim","fin","ende","fine","\u7D42\u4E86","\uB05D","\u7ED3\u675F","\u043A\u043E\u043D\u0435\u0446"},new[]{"home","inicial","p\u00E1gina inicial","inicio","accueil","origine","pos1","startseite","inizio","\u30DB\u30FC\u30E0","\uD648","\u4E3B\u9875","\u0433\u043B\u0430\u0432\u043D\u0430\u044F"}};
+public static void Tecla(string t){vk=mods=0;var a=t.Split('+');for(int i=0;i<a.Length;i++){string k=a[i].Trim().ToLowerInvariant();int n;if(i<a.Length-1){if(k=="ctrl"||k=="strg")mods|=1;else if(Array.IndexOf(SH,k)>=0)mods|=2;else if(k=="alt"||k=="alt-taste")mods|=4;else{mods=0;return;}}
+ else if(k.Length==1&&(k[0]>='0'&&k[0]<='9'||k[0]>='a'&&k[0]<='z'))vk=char.ToUpperInvariant(k[0]);else if(k.Length==1){short v=VkKeyScan(k[0]);vk=v==-1||(v>>8)!=0?0:v&0xFF;}else if(k[0]=='f'&&int.TryParse(k.Substring(1),out n)&&n>0&&n<25)vk=0x6F+n;else for(n=0;n<4;n++)if(Array.IndexOf(NAV[n],k)>=0)vk=0x21+n;}}
 // Menu ilegivel por um instante (Premiere ocupado): continua valendo a tecla de antes.
-static void LeTecla(){acel="";if(Item(GetMenu(main),"Effect Controls")==0)return;if(acel!=lida){lida=acel;Tecla(acel==""?" ":acel);if(acel.Trim()=="")vk=0;regra.Tecla();log.Add("atalho "+(vk==0?"nenhum":acel));}}
+static void LeTecla(){acel="";if(Item(GetMenu(main),NOMES_PAINEL)==0)return;if(acel!=lida){lida=acel;Tecla(acel==""?" ":acel);if(acel.Trim()=="")vk=0;regra.Tecla();log.Add("atalho "+(vk==0?"nenhum":acel));}}
 // Avisa a tela quando o botao do mouse desce e sobe no Premiere: e assim que ela sabe que um arrasto de valor acabou.
 static bool preso=false; static void Mouse(){try{System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(pede),"mouse.txt"),preso?"1":"0");}catch(Exception){}}
 static bool Tem(int k){return (GetAsyncKeyState(k)&0x8000)!=0;}
@@ -122,7 +133,7 @@ static int Onde(){var w=GetForegroundWindow();if(w!=IntPtr.Zero&&(w==win||Acima(
 public static string registro=""; static bool apertado,focar;
 static void Escreve(string s){try{System.IO.File.AppendAllText(registro,DateTime.Now.ToString("HH:mm:ss")+" "+s+"\r\n",Encoding.Unicode);}catch(Exception){}}
 // Leva o foco ao Effect Controls, como o item do menu Window.
-static void Foca(){IntPtr z;uint id=Item(GetMenu(main),"Effect Controls");if(id!=0&&IsWindowEnabled(main)&&!Menu())SendMessageTimeout(main,0x111,(IntPtr)(int)id,IntPtr.Zero,2,600,out z);}
+static void Foca(){IntPtr z;uint id=Item(GetMenu(main),NOMES_PAINEL);if(id!=0&&IsWindowEnabled(main)&&!Menu())SendMessageTimeout(main,0x111,(IntPtr)(int)id,IntPtr.Zero,2,600,out z);}
 static void Atalho(Bt bt,long t){ bool dn=Tem(1),novo=dn&&!apertado; apertado=dn; int onde=Onde();
  if(bt.on!=regra.on){regra.Botao(bt.on,t);focar=bt.on&&onde!=1;Escreve("botao: "+(bt.on?"abre":"fecha"));} if(focar&&!dn){focar=false;Foca();}
  bool clicou=false; if(novo){Point m;GetCursorPos(out m);var h=WindowFromPoint(m);clicou=h!=ec&&h!=bt.Handle&&h!=win&&Acima(h,2)!=win;}
@@ -141,7 +152,9 @@ public static void Follow(){ regra=new Regra(); lida=null; focar=false; bool lig
   Thread.Sleep(15); } bt.Close();
  log.Add("selecoes lidas "+lidas+", media "+(lidas>0?lidoMs/lidas:0)+" ms"); log.Add("movimentos "+moves+", leituras "+scans+", media "+(scans>0?scanMs/scans:0)+" ms, CPU "+Math.Round((Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds-cpu0)/sw.ElapsedMilliseconds*100,1)+"% de 1 nucleo; linha "+lines+"x "+Math.Round(lines>0?lineMs/lines:0,1)+" ms"); }
 // A timeline aberta: item marcado em Window > Timelines. O comando dele so leva o foco para ela, e o foco diz qual e a janela.
-static uint Marcada(IntPtr m,bool on){for(int i=0;i<GetMenuItemCount(m);i++){var s=new StringBuilder(300);GetMenuString(m,(uint)i,s,300,0x400);var u=GetSubMenu(m,i);if(u!=IntPtr.Zero){uint r=Marcada(u,s.ToString().Replace("&","")=="Timelines");if(r!=0)return r;}else if(on&&(GetMenuState(m,(uint)i,0x400)&8)!=0)return GetMenuItemID(m,i);}return 0;}
+// Procura so dentro do menu Window, que e o que tem o Effect Controls: o nome do submenu e comum em alguns idiomas.
+public static IntPtr MenuJanela(IntPtr m){for(int i=0;i<GetMenuItemCount(m);i++){var u=GetSubMenu(m,i);if(u!=IntPtr.Zero&&Item(u,NOMES_PAINEL)!=0)return u;}return IntPtr.Zero;}
+public static uint Marcada(IntPtr m,bool on){for(int i=0;i<GetMenuItemCount(m);i++){var s=new StringBuilder(300);GetMenuString(m,(uint)i,s,300,0x400);var u=GetSubMenu(m,i);if(u!=IntPtr.Zero){uint r=Marcada(u,Array.IndexOf(NOMES_TIMELINE,Limpo(s.ToString()))>=0);if(r!=0)return r;}else if(on&&(GetMenuState(m,(uint)i,0x400)&8)!=0)return GetMenuItemID(m,i);}return 0;}
 static bool NoVinculo(){if(vinculo=="")return false;if(vinculo=="*")return Teste();var s=new StringBuilder(600);InternalGetWindowText(main,s,600);return s.ToString().TrimEnd(' ','*').EndsWith("\\"+(vinculo.EndsWith(".prproj")?vinculo.Substring(0,vinculo.Length-7):vinculo));}
 static IntPtr FocoDe(){uint p;var g=new G();g.cb=Marshal.SizeOf(typeof(G));return GetGUIThreadInfo(GetWindowThreadProcessId(main,out p),ref g)?g.f:IntPtr.Zero;}
 // Vale soltar so na parte dos clipes: nunca nos botoes das trilhas, na regua ou em outro painel.
@@ -154,7 +167,7 @@ static void Clica(IntPtr tl,R r,Point p){var l=(IntPtr)(((p.Y-r.T)<<16)|((p.X-r.
 static void Linha(){ string t;try{t=System.IO.File.ReadAllText(pede);System.IO.File.Delete(pede);}catch(Exception){return;} var a=t.Split(' ');int x,y;if(a.Length!=3||!int.TryParse(a[1],out x)||!int.TryParse(a[2],out y))return; string id=a[0],ok=pede+".ok";foreach(char c in id)if(c<'0'||c>'9')return;
  if(!NoVinculo()||!Mine()||!Tem(1)){Responde(id,"fora",0);return;} try{System.IO.File.Delete(ok);}catch(Exception){} Responde(id,"passa",0);
  R w,tela;GetWindowRect(win,out w);GetWindowRect(main,out tela);var de=new Point(w.L+x,w.T+y);Point p,ante=de,uc=new Point(-9999,-9999);double e=GetDpiForWindow(main)/96.0;IntPtr tl=IntPtr.Zero,f0=FocoDe(),z;R r=new R();int div=-1,n=0;bool cancela=false,andou=false,bom=false;string nome="";long parou=0,clicou=-1000;
- Marcas();uint m=Marcada(GetMenu(main),false);if(m!=0)SendMessageTimeout(main,0x111,(IntPtr)(int)m,IntPtr.Zero,2,600,out z);var q=Stopwatch.StartNew();
+ Marcas();uint m=Marcada(MenuJanela(GetMenu(main)),false);if(m!=0)SendMessageTimeout(main,0x111,(IntPtr)(int)m,IntPtr.Zero,2,600,out z);var q=Stopwatch.StartNew();
  using(var f=new Fio()){ var hf=f.Handle; while(true){ bool baixo=Tem(1);GetCursorPos(out p);long ms=q.ElapsedMilliseconds; if(Tem(0x1B)||Tem(2)||!IsWindow(win)||ms>60000)cancela=true; if(!andou)andou=Longe(p,de)>6*e; if(Longe(p,ante)>2){ante=p;parou=ms;}
   // O foco ja estava la, ou acabou de chegar: antes disso ele ainda aponta para o painel de antes.
   if(tl==IntPtr.Zero&&m!=0){var h=FocoDe();if(h!=IntPtr.Zero&&h!=ec&&(h!=f0||ms>200)&&T(h)=="DroverLord - TabPanel Window"){GetWindowRect(h,out r);div=Divider(h,r.Rr-r.L,r.B-r.T,null);tl=h;if(div<=0)log.Add("linha: nao achei onde comecam os clipes");}}
@@ -171,7 +184,7 @@ public static R Rect(){R r;GetWindowRect(ec,out r);return r;} }
 [S]::projeto=$Projeto; [S]::vinculo=$Vinculo; [S]::pede=Join-Path $Pasta 'linha.txt'; [S]::solta=Join-Path $Pasta 'linha.json'; Remove-Item ([S]::pede),([S]::pede+'.ok'),([S]::solta) -ErrorAction SilentlyContinue; [void][S]::SetProcessDPIAware()
 # O leitor de texto so carrega depois de encaixar, para nao atrasar a abertura.
 [S]::selecao=Join-Path $Pasta 'selecao.json'; $leitura=Join-Path $PSScriptRoot 'leitura.ps1'
-[S]::Ler=[Func[Drawing.Bitmap,int,double,string]]{ param($b,$d,$s) if(-not $script:lido){ . $leitura; $script:lido=$true }; if($b){ Read-Selecao $b $d $s }else{''} }
+[S]::Ler=[Func[Drawing.Bitmap,int,double,string]]{ param($b,$d,$s) if(-not $script:lido){ . $leitura $Idioma; $script:lido=$true }; if($b){ Read-Selecao $b $d $s }else{''} }
 function Anota($t){ (Get-Date -Format 'HH:mm:ss')+' '+$t | Out-File $log -Append }
 '' | Out-File $log; [S]::registro=$log
 # Um Premiere anterior ainda fechando pode estar na lista: vale o que tem a janela da Sinuosa.

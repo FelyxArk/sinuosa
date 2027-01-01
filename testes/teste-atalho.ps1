@@ -1,7 +1,24 @@
-# Tecla do menu e regra do foco, sem Premiere.
+﻿# Tecla do menu e regra do foco, sem Premiere.
 $t=Get-Content (Join-Path $PSScriptRoot '..\painel\encaixe.ps1') -Raw; $m=[regex]::Match($t,"(?s)@'\r?\n(.*?)\r?\n'@"); Add-Type -ReferencedAssemblies System.Drawing,System.Windows.Forms -TypeDefinition $m.Groups[1].Value
 $ruim=0; function Ok($n,$a,$b){ if("$a" -ne "$b"){ $script:ruim++; "RUIM ${n}: $a, esperava $b" } }
 foreach($c in @(@('F1',0x70,0),@('F12',0x7B,0),@('Shift+5',0x35,2),@('Ctrl+Alt+K',0x4B,5),@('Page Up',0x21,0),@('Home',0x24,0),@('Teclado 5',0,0),@('Xis+K',0,0),@('Ctrl++',0,0))){ [S]::Tecla($c[0]); Ok $c[0] "$([S]::vk)" "$($c[1])"; if($c[1]){ Ok "$($c[0]) mods" ([S]::mods) $c[2] } }
+# O painel, a timeline e o atalho nos 10 idiomas do Premiere, em menus de verdade que nunca aparecem. Textos dos arquivos de traducao dele.
+Add-Type 'using System;using System.Runtime.InteropServices;public class Mn{[DllImport("user32.dll")] public static extern IntPtr CreateMenu();[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern bool AppendMenu(IntPtr m,uint f,UIntPtr id,string t);[DllImport("user32.dll")] public static extern bool DestroyMenu(IntPtr m);}'
+function Poe($m,$t,$id,$f=0){ [void][Mn]::AppendMenu($m,$f,[UIntPtr][uint64]$id,$t) }
+$idiomas=@(
+ @('en','&Sequence','Effect Controls',"Shift+5",0x35,2,'&Timelines'), @('pt','&Sequência','Controles de efeitos',"Shift+5",0x35,2,'Linhas de &tempo'), @('es','&Secuencia','Controles de efectos',"Mayús+5",0x35,2,'&Líneas de tiempo'),
+ @('fr','&Séquence',"Options d'effet","Maj+5",0x35,2,'&Séquences'), @('de','&Sequenz','Effekteinstellungen',"Strg+Umschalt+K",0x4B,3,'Schni&ttfenster'), @('it','&Sequenza','Controllo effetti',"Maiusc+5",0x35,2,'&Timeline'),
+ @('ja','シーケンス(&S)','エフェクトコントロール',"Shift+5",0x35,2,'タイムライン(&T)'), @('ko','시퀀스(&S)','효과 컨트롤',"F1",0x70,0,'타임라인(&T)'), @('zh','序列(&S)','效果控件',"Shift+5",0x35,2,'时间轴(&T)'), @('ru','&Последовательность','Элементы управления эффектами',"Shift+5",0x35,2,'&Таймлайны'))
+foreach($i in $idiomas){ $barra=[Mn]::CreateMenu(); $seq=[Mn]::CreateMenu(); $jan=[Mn]::CreateMenu(); $tls=[Mn]::CreateMenu(); $falso=[Mn]::CreateMenu()
+ # Fora do menu Window ha um submenu com o mesmo nome e um item marcado: nao pode valer.
+ Poe $falso 'engano' 900 8; Poe $seq $i[6] $falso.ToInt64() 0x10; Poe $tls 'Seq A' 501; Poe $tls 'Seq B' 502 8; Poe $jan 'Outro' 400 8; Poe $jan "$($i[2])`t$($i[3])" 410; Poe $jan $i[6] $tls.ToInt64() 0x10; Poe $barra $i[1] $seq.ToInt64() 0x10; Poe $barra 'x' $jan.ToInt64() 0x10
+ Ok "$($i[0]) painel" ([S]::Item($barra,[S]::NOMES_PAINEL)) 410; Ok "$($i[0]) timeline aberta" ([S]::Marcada([S]::MenuJanela($barra),$false)) 502; [S]::Tecla($i[3]); Ok "$($i[0]) atalho" "$([S]::vk) $([S]::mods)" "$($i[4]) $($i[5])"; [void][Mn]::DestroyMenu($barra) }
+$vazio=[Mn]::CreateMenu(); Poe $vazio 'Effect Controls 2' 1; Ok 'nome parecido nao vale' ([S]::Item($vazio,[S]::NOMES_PAINEL)) 0; Ok 'sem menu Window' ([S]::Marcada([S]::MenuJanela($vazio),$false)) 0
+foreach($c in @(@('Re Pág',0x21),@('Bild-ab',0x22),@('Fim',0x23),@('Fin',0x23),@('Pos1',0x24),@('Início x',0))){ [S]::Tecla($c[0]); Ok $c[0] "$([S]::vk)" "$($c[1])" }
+# Com o Premiere instalado, confere os nomes nos arquivos dele.
+foreach($ano in 2025,2026,2027){ $dic="C:\Program Files\Adobe\Adobe Premiere Pro $ano\Dictionaries"; if(Test-Path $dic){ foreach($p in Get-ChildItem $dic -Directory){ foreach($f in Get-ChildItem $p.FullName -Filter 'zdictionary_PPRO_*.dat'){ $tx=[IO.File]::ReadAllText($f.FullName)
+ foreach($g in @(@('NOMES_PAINEL','/EffectControls'),@('NOMES_TIMELINE','/Timelines'))){ foreach($x in [regex]::Matches($tx,'(?m)^"\$\$\$[^"=]*'+$g[1]+'=([^"\r\n]*)"')){ $n=[S]::Limpo($x.Groups[1].Value); if($n -in 'Effect Controls','Timelines' -and $p.Name -ne 'en_US'){continue}; $conferidos++; if([array]::IndexOf([S]::$($g[0]),$n) -lt 0){ $ruim++; "RUIM $ano $($p.Name): falta '$n'" } } } } } } }
+foreach($c in @(@('Adobe Premiere - D:\a\b *',$true),@('Adobe Premiere Pro 2025 - D:\a\b',$true),@('Adobe Premiere Pro - x',$true),@('Adobe Premiere Pro',$false),@('Adobe Premiere',$false),@('Sinuosa',$false))){ Ok "titulo $($c[0])" ([S]::Principal($c[0])) $c[1] }
 # Quando abre e fecha. Cada passo: tempo em ms, tecla (1 apertada, 0 solta), onde esta o foco (1 Effect Controls ou Sinuosa, 0 outro painel,
 # -1 menu, aviso ou outro programa) e, se precisar, o que mais: X clique fora, V painel escondido, N tecla que nao e para o Premiere,
 # B botao liga, D botao desliga, L acabou de puxar a linha. O resultado e o estado depois de cada passo: A aberta, - fechada.
@@ -42,4 +59,4 @@ $rel.Add_Tick({ $script:passo++; if($script:passo -eq 1){ [Bo]::Clica() }; if($s
 try{ [S]::Follow() }catch{ Ok 'laco' $_.Exception.InnerException 'sem erro' }
 $l=if(Test-Path $reg){ (Get-Content $reg -Encoding Unicode | ForEach-Object { $_.Substring(9) }) -join '; ' }else{ 'nada' }; Ok 'laco inteiro' $l 'botao: abre; fecha sozinha: Effect Controls escondido'
 Remove-Item -LiteralPath $reg -ErrorAction SilentlyContinue
-if($ruim){exit 1}; 'atalho ok'
+if($ruim){exit 1}; "atalho ok ($conferidos nomes conferidos nos arquivos do Premiere)"

@@ -2,14 +2,14 @@
 (async () => {
   const cep = window.__adobe_cep__, fs = require('fs'), AQUI = decodeURIComponent(cep.getSystemPath('extension')).replace(/^file:\/+/, '').replace(/\\/g, '/').replace(/\/?$/, '/');
   // Pasta de conversa com o motor: os dois lados chegam nela pela pasta do usuario. Quem cria e o painel.
-  const P = require('os').homedir().replace(/\\/g, '/').replace(/\/?$/, '/') + 'AppData/Roaming/Sinuosa/', bib = require(AQUI + 'biblioteca.cjs')(P);
+  const P = require('os').homedir().replace(/\\/g, '/').replace(/\/?$/, '/') + 'AppData/Roaming/Sinuosa/', HOST = (() => { try { return JSON.parse(cep.getHostEnvironment()) || {}; } catch (e) { return {}; } })(), PR = String(HOST.appVersion || ''), IDIOMA = /^[a-z]{2}([-_][a-z]+)*$/i.test(HOST.appUILocale) ? HOST.appUILocale : 'en_US', bib = require(AQUI + 'biblioteca.cjs')(P, PR);
   // trava.json: { "projeto": "nome.prproj" } so funciona nele; "*" libera todos. Sem o arquivo, nada e permitido.
   let trava = '', vinculo = '', preparar = false; try { const j = JSON.parse(fs.readFileSync(AQUI + 'trava.json', 'utf8')); trava = String(j.projeto || ''); preparar = j.preparar === true; vinculo = String(j.vinculo || ''); } catch (e) {}
   fs.mkdirSync(P, { recursive: true }); fs.writeFileSync(P + 'trava.json', JSON.stringify({ projeto: trava, vinculo }));
   const ev = s => new Promise(r => cep.evalScript(s, r)), $ = id => document.getElementById(id), espera = ms => new Promise(r => setTimeout(r, ms)), TK = 254016000000;
   const M = window.medidas = { trocas: 0, ms: [], imp: [], fim: [], erros: [] };
   // Erros da tela tambem ficam no registro que o Frey Hub sabe ler. Sem ele, a Sinuosa funciona igual.
-  let reg = { anota() {}, lista: () => [] }; try { let v = ''; try { v = JSON.parse(cep.getHostEnvironment()).appVersion; } catch (e) {} reg = require(AQUI + 'registro.cjs')(P, AQUI, v); M.erros = reg.lista('curvas'); } catch (e) {}
+  let reg = { anota() {}, lista: () => [] }; try { reg = require(AQUI + 'registro.cjs')(P, AQUI, PR); M.erros = reg.lista('curvas'); } catch (e) {}
   window.addEventListener('error', e => reg.anota(e.message + ' @ ' + e.filename + ':' + e.lineno, 'painel', 'SINUOSA_PANEL_ERROR')); window.addEventListener('unhandledrejection', e => reg.anota(e.reason && (e.reason.stack || e.reason.message) || e.reason, 'painel', 'SINUOSA_PANEL_ERROR'));
   let nid = 0, fila = Promise.resolve();
   const pede = (cmd, a, lim = 15000) => (fila = fila.catch(() => {}).then(async () => {
@@ -20,14 +20,15 @@
   await ev(`$.global.SINUOSA=(function(){app.enableQE();var U=null;
     function clipe(){if(!app.project)return {e:'Abra uma sequência'};var L=${JSON.stringify(trava)};if(L!=='*'&&(app.project.name!==L||app.projects.numProjects!==1))return {e:'Esta versão só funciona no projeto de teste'};var s=app.project.activeSequence;if(!s)return {e:'Abra uma sequência'};
       var q=s.getSelection();for(var i=0;i<q.length;i++)if(q[i].mediaType==='Video'&&q[i].components)return {s:s,c:q[i],v:q[i].parentTrackIndex};return {e:'Selecione um clipe'};}
-    function alvo(){var a=clipe();if(a.e)return a;if(U&&U.c<a.c.components.numItems&&a.c.components[U.c].matchName===U.m)a.p=a.c.components[U.c].properties[U.i];return a;}
+    function alvo(){var a=clipe();if(a.e)return a;if(U&&U.c<a.c.components.numItems&&a.c.components[U.c].matchName===U.m&&!pai(a.c.components[U.c]))a.p=a.c.components[U.c].properties[U.i];return a;}
     function txt(t){t=String(t);var o='',i,k;for(i=0;i<t.length;i++){k=t.charCodeAt(i);o+=k<32||k===34||k===92?' ':t.charAt(i);}return '"'+o+'"';}
     function val(x){return x instanceof Array?'['+x[0]+','+x[1]+']':String(x);}
     function n(p){try{return p&&p.isTimeVarying()?p.getKeys().length:0;}catch(e){return 0;}}
     // O Transform do Parent link nao e editado aqui: a marca dele esta em Skew Axis.
     function pai(m){var p,k;if(m.matchName!=='AE.ADBE Geometry2')return false;try{p=m.properties;k=p[6].getValue();return !p[6].isTimeVarying()&&!p[5].isTimeVarying()&&p[5].getValue()===0&&k>=20000&&k<=32766&&k===Math.floor(k);}catch(e){return false;}}
     function serve(p){var x;try{x=p.getValueAtKey(p.getKeys()[0]);}catch(e){return 0;}return x instanceof Array?(x.length===2?2:0):(typeof x==='number'&&isFinite(x)&&Math.abs(x)<1e12?1:0);}
-    return {sinal:function(){try{var a=alvo();if(a.e)return 'e'+a.e;return [a.s.sequenceID,a.v,a.c.start.ticks,a.c.end.ticks,qe.project.undoStackIndex(),n(a.p)].join('|')+'#'+a.s.getPlayerPosition().ticks;}catch(e){return 'e'+e.message;}},
+    // Vai junto quantos efeitos o clipe tem: um efeito novo muda a posicao dos outros, e a lista precisa ser lida de novo.
+    return {sinal:function(){try{var a=alvo();if(a.e)return 'e'+a.e;return [a.s.sequenceID,a.v,a.c.start.ticks,a.c.end.ticks+':'+a.c.components.numItems,qe.project.undoStackIndex(),n(a.p)].join('|')+'#'+a.s.getPlayerPosition().ticks;}catch(e){return 'e'+e.message;}},
       acha:function(m,i){var a=clipe(),c;if(a.e)return -1;for(c=0;c<a.c.components.numItems;c++)if(a.c.components[c].matchName===m&&!pai(a.c.components[c])&&n(a.c.components[c].properties[i])>1&&serve(a.c.components[c].properties[i]))return c;return -1;},
       lista:function(){try{var a=clipe(),o=[],i,j,m,p,k,t;if(a.e)return '{"e":'+txt(a.e)+'}';for(i=0;i<a.c.components.numItems;i++){m=a.c.components[i];if(pai(m))continue;for(j=0;j<m.properties.numItems;j++){p=m.properties[j];k=n(p);if(k<2)continue;t=serve(p);if(t)o.push('{"c":'+i+',"m":'+txt(m.matchName)+',"i":'+j+',"k":'+k+',"ponto":'+(t===2)+',"nome":'+txt(p.displayName)+',"grupo":'+txt(m.displayName)+'}');}}return '{"p":['+o.join(',')+']}';}catch(e){return '{"e":'+txt(e.message)+'}';}},
       usa:function(c,m,i){U={c:c,m:m,i:i};return 1;},
@@ -302,7 +303,7 @@
   const minhas = SinuosaMinhas({ fs, pasta: P, graph: { captura: () => c ? g.captura() : 'Selecione um clipe' }, aplica, diz });
   // A janela segue o Effect Controls enquanto existir. No simulador nao ha child_process.
   // Se o encaixe cair por qualquer motivo, volta sozinho.
-  try { const { spawn } = require('child_process'); let f, vezes = 0, saindo = false; const liga = () => { f = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', AQUI + 'encaixe.ps1', '-Pasta', P, '-Projeto', trava || '-', ...(vinculo ? ['-Vinculo', vinculo] : [])], { windowsHide: true, stdio: 'ignore' }); f.on('error', () => {}); f.on('exit', () => { if (!saindo && ++vezes < 6) setTimeout(liga, 2000 * vezes); }); }; liga(); window.addEventListener('unload', () => { saindo = true; f.kill(); }); } catch (e) {}
+  try { const { spawn } = require('child_process'); let f, vezes = 0, saindo = false; const liga = () => { f = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', AQUI + 'encaixe.ps1', '-Pasta', P, '-Projeto', trava || '-', ...(vinculo ? ['-Vinculo', vinculo] : []), '-Idioma', IDIOMA], { windowsHide: true, stdio: 'ignore' }); f.on('error', () => {}); f.on('exit', () => { if (!saindo && ++vezes < 6) setTimeout(liga, 2000 * vezes); }); }; liga(); window.addEventListener('unload', () => { saindo = true; f.kill(); }); } catch (e) {}
   diz('Preparando…'); const chamou = Date.now(); let calado = false;
   for (;;) try { const v = (await pede('oi', {}, 2500)).versao; if (!/^0\.(1\.|2\.[01]$)/.test(v)) break; diz('Feche e abra o Premiere para terminar a atualização da Sinuosa'); await espera(5000); } catch (e) { diz('Esperando o motor da Sinuosa'); if (!calado && Date.now() - chamou > 60000) { calado = true; reg.anota('motor sem resposta por 1 minuto ao abrir', 'abertura'); } await espera(700); }
   // A primeira importacao de um arquivo demora mais. Fica para depois de encaixar e mostrar a curva, com o mouse longe da tela.
@@ -312,9 +313,10 @@
   // Segue a selecao do Effect Controls: encaixe.ps1 le o painel uma vez depois de cada clique nele e escreve selecao.json.
   const leSel = () => { try { return fs.readFileSync(P + 'selecao.json', 'utf8'); } catch (e) { return ''; } }; let visto = leSel(), chegou = null;
   setInterval(() => { const t = leSel(); if (t && t !== visto) try { chegou = JSON.parse(t).l; visto = t; agita(); acorda(); } catch (e) {} }, 100);
+  const parecenca = (window.sinuosaIdioma || 'en') === 'en' ? .72 : .85;
   async function segue(l) {
-    let r = SinuosaSegue.casa(l, props, exata); const marcadas = l.filter(q => q.a >= 6 && (q.m || q.ch.some(k => k[1]))).length;
-    if (r.length < marcadas) { await releLista(); r = SinuosaSegue.casa(l, props, exata); }
+    let r = SinuosaSegue.casa(l, props, exata, parecenca); const marcadas = l.filter(q => q.a >= 6 && (q.m || q.ch.some(k => k[1]))).length;
+    if (r.length < marcadas) { await releLista(); r = SinuosaSegue.casa(l, props, exata, parecenca); }
     M.seguiu = { marcadas, achei: r.map(q => q.id), duvida: r.duvida }; if (!r.length) return;
     // O mesmo de antes, ja aberto: o clique foi em outra coisa do painel, e a selecao feita aqui continua.
     const ids = r.map(q => q.id), nova = JSON.stringify(r), aberta = prop ? [exata(prop), ...juntas] : []; if (nova === marca && ids.length === aberta.length && ids.every(i => aberta.includes(i))) return; marca = nova; aqui = false;

@@ -2,20 +2,21 @@
 
 # Sinuosa
 
-Editor de curvas dentro do Premiere Pro 2027, encaixado na área de keyframes do Effect Controls. Você arrasta as alças e a curva muda direto nos keyframes da propriedade: sem colar atributos e sem criar keyframes extras.
+Editor de curvas dentro do Premiere Pro 25.6, 2026 e 2027, encaixado na área de keyframes do Effect Controls. Você arrasta as alças e a curva muda direto nos keyframes da propriedade: sem colar atributos e sem criar keyframes extras.
 
-*A curve editor that sits inside Premiere Pro 2027's Effect Controls panel. You drag the handles and the property's own keyframes change. Windows only, and Premiere must be in English for now. More languages are planned. [Install in English](#install-in-english).*
+*A curve editor that sits inside the Effect Controls panel of Premiere Pro 25.6, 2026 and 2027. You drag the handles and the property's own keyframes change. Windows only. It works with Premiere in any of its languages. [Install in English](#install-in-english).*
 
 ![Gráfico da Sinuosa com os keyframes selecionados e as alças à mostra](docs/tela.jpg)
 
-**Versão 0.3.1.** Comece em cópias dos seus projetos.
+**Versão 0.4.1.** Comece em cópias dos seus projetos.
 
 ## Antes de instalar
 
-- Windows e Premiere Pro 2027 (versão 27).
+- Windows e Premiere Pro 25.6 ou mais novo, até o 2027.
 - Aplicativo Creative Cloud instalado: é ele que põe o motor no Premiere.
-- Premiere em inglês: a Sinuosa procura o painel pelo nome "Effect Controls".
-- A janela acompanha o idioma do Premiere, então hoje ela aparece em inglês. Novos idiomas serão adicionados no futuro.
+- Premiere em qualquer um dos idiomas dele: inglês, português, espanhol, francês, alemão, italiano, japonês, coreano, chinês simplificado ou russo.
+- A janela acompanha o idioma do Premiere. As traduções ainda não passaram por nativos: correções são bem-vindas.
+- Com o Premiere em japonês, coreano, chinês ou russo, seguir o clique no nome da propriedade depende de o Windows ter o leitor de texto desse idioma. Sem ele, escolha a propriedade no menu da Sinuosa.
 - A extensão não tem assinatura da Adobe. O instalador liga a opção do Premiere que aceita extensões assim (`PlayerDebugMode` igual a `1` em `HKEY_CURRENT_USER\Software\Adobe\CSXS.11` a `CSXS.14`). Ela vale para todas as extensões CEP do seu usuário do Windows: instale só se concordar.
 
 ## Instalar
@@ -62,6 +63,7 @@ Funciona nas propriedades de vídeo com número (Opacity, Scale, Rotation, contr
 | `painel/` | Extensão CEP com o gráfico. Lê os keyframes e desfaz pelo ExtendScript. |
 | `painel/encaixe.ps1` | Mantém a janela sobre a coluna de keyframes, desenha o botão e a linha do Parent link. |
 | `painel/leitura.ps1`, `painel/segue.js` | Leem o que está selecionado no Effect Controls e acham a propriedade. |
+| `painel/textos.js` | Os textos da janela nos 10 idiomas do Premiere. |
 | `painel/registro.cjs` | O registro de erros. |
 | `painel/minhas.js` | As suas curvas, em `%APPDATA%\Sinuosa\curvas.json`. |
 | `painel/pai.js`, `painel/vinculo.js` | Parent link: leitura, recálculo e a conta. |

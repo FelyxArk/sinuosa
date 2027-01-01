@@ -10,7 +10,8 @@ function silencio(file) {
   const b = Buffer.alloc(N + 44, 0x80); b.write('RIFF', 0); b.writeUInt32LE(N + 36, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(N, 40);
   fs.writeFileSync(file, b);
 }
-module.exports = pasta => {
+// premiere: a versao do Premiere aberto, como "25.6.0".
+module.exports = (pasta, premiere) => {
   // O motor importa o projeto inteiro (Project.importFiles) e quem le o arquivo e o proprio Premiere. Com importSequences quem le e um
   // ajudante da Adobe (PProHeadless) que mantem o arquivo aberto: regravar por baixo dele fazia a importacao voltar vazia e, em
   // 28/12/2026, travou o Premiere de vez. Cada gravacao leva um nome de sequencia proprio, para o motor so aceitar a que acabou de ser
@@ -21,7 +22,7 @@ module.exports = pasta => {
   function grava(rows, ponto, rowsP = null) {
     if (!base) { const w = path.join(DIR, WAV); silencio(w); if (!fs.existsSync(MATTE)) fs.writeFileSync(MATTE, 'Sinuosa\n'); base = X.relinkMedia(X.relinkMedia(X.load(path.join(__dirname, 'modelo.prproj')), WAV, w), 'Color Matte', MATTE);
       // O esquema de metadados e quase todo o arquivo e nao serve para nada aqui: sem ele a importacao cai de ~0,36 s para ~0,11 s (no 27).
-      base = base.replace(/\r?\n\t*<Project\.Metadata\.Schema>[\s\S]*?<\/Project\.Metadata\.Schema>/, ''); info = X.inspect(base); }
+      base = base.replace(/\r?\n\t*<Project\.Metadata\.Schema>[\s\S]*?<\/Project\.Metadata\.Schema>/, ''); if (/^25\./.test(premiere || '')) base = X.paraO25(base); info = X.inspect(base); }
     const t0 = BigInt(info.inTicks), nome = NOME + ' ' + Date.now().toString(36) + '-' + ++vez; let xml = base;
     const NUM = [[1, () => '100.', '', rows], [6, () => '0.5', '', rows]], PT = r => [0, i => i % 2 ? '0.7:0.6' : '0.3:0.3', ',5,4,0,0,0,0', r];
     const partes = (ponto ? [PT(rows)] : rowsP ? [...NUM, PT(rowsP)] : NUM).map(([i, v, fim, rows]) => ({ o: info.map.get(info.motion[i]), v, fim, rows })).sort((a, b) => b.o.start - a.o.start);

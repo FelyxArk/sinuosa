@@ -1,5 +1,5 @@
 ﻿SINUOSA
-Curvas dentro do Effect Controls do Premiere Pro 2027 (Windows).
+Curvas dentro do Effect Controls do Premiere Pro 25.6, 2026 e 2027 (Windows).
 
 INSTALAR
 1. Extraia este zip inteiro para uma pasta.
@@ -8,12 +8,11 @@ INSTALAR
 4. Abra o Premiere e selecione um clipe com keyframes.
 
 PRECISA DE
-- Premiere Pro 2027 em inglês.
+- Premiere Pro 25.6, 2026 ou 2027, em qualquer idioma dele.
 - Aplicativo Creative Cloud da Adobe.
 
 BOM SABER
-- Com o Premiere em inglês, a janela da Sinuosa também aparece em inglês.
-  Novos idiomas serão adicionados no futuro.
+- A janela da Sinuosa acompanha o idioma do Premiere.
 - A extensão não tem assinatura da Adobe. O instalador liga a opção do
   Premiere que aceita extensões assim (PlayerDebugMode, CSXS.11 a CSXS.14).
   Ela vale para todas as extensões CEP do seu usuário do Windows.
@@ -25,9 +24,8 @@ Feche o Premiere e abra Remover.cmd. As suas curvas salvas continuam em
 
 ENGLISH
 Extract the zip, close Premiere and run Instalar.cmd. It needs Premiere Pro
-2027 in English and the Creative Cloud app, and it turns on PlayerDebugMode
+25.6, 2026 or 2027, in any of its languages, and the Creative Cloud app, and it turns on PlayerDebugMode
 so Premiere loads unsigned CEP extensions. Remover.cmd uninstalls it.
-More languages are planned.
 
 Código aberto, licença Apache 2.0: https://github.com/FelyxArk/sinuosa
 Projeto independente, sem vínculo com a Adobe.
